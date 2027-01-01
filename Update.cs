@@ -143,6 +143,7 @@ partial class Vakit {
   Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,460,408,24,muted,13);
   Txt(g,"Dosya doğrulanır ve PUSULA yeniden başlar.",20,485,408,24,muted,13);
   Txt(g,"Kartların, konumun ve görünüm ayarların korunur.",20,510,408,24,muted,13);
+  Txt(g,"Designed by Mücahit",236,555,190,35,muted,12,false,true);
   ButtonAt(g,"GitHub’da sürümleri gör",20,555,211,35,()=>{try{Process.Start(Releases);}catch{}});
  }
  async void CheckRelease(bool manual){
@@ -173,7 +174,7 @@ partial class Vakit {
    using(var helper=LaunchValidated(path,upgrade,"--apply "+id+" "+Process.GetCurrentProcess().Id+" "+upgrade.hash)){
     if(!await Task.Run(()=>ready.WaitOne(12000)))throw new IOException();
     if(IsDisposed)return;
-    Close();
+    ExitApp();
    }
   }catch(Exception err){
    RemoveTemp(path);installing=false;
