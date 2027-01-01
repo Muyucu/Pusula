@@ -27,12 +27,56 @@ partial class Vakit {
   if(a.size<=0||a.size>16777216||!Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-f]{64}\z"))throw new InvalidDataException();
   return new Upgrade{build=v,hash=a.digest.Substring(7),bytes=a.size};
  }
- static Upgrade Latest(bool verifyDownload=false){
+ static string Manifest(){
+  var uri=new Uri(Releases+"latest/download/update.json");
+  for(int hop=0;hop<5;hop++){
+   if(uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo!=""||
+    !(uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com"))throw new InvalidDataException();
+   if(uri.Host=="github.com"&&!uri.AbsolutePath.StartsWith("/Muyucu/Pusula/releases/",StringComparison.Ordinal))throw new InvalidDataException();
+   var q=(HttpWebRequest)WebRequest.Create(uri);
+   q.AllowAutoRedirect=false;q.Timeout=q.ReadWriteTimeout=10000;q.UserAgent="Pusula/"+CurrentBuild;
+   using(var res=(HttpWebResponse)q.GetResponse()){
+    int status=(int)res.StatusCode;
+    if(status>=300&&status<400){uri=new Uri(uri,res.Headers["Location"]);continue;}
+    if(status!=200||res.ContentLength>8192)throw new InvalidDataException();
+    using(var reader=new StreamReader(res.GetResponseStream())){
+     var buf=new char[8193];int n=reader.ReadBlock(buf,0,buf.Length);
+     if(n==buf.Length)throw new InvalidDataException();
+     return new string(buf,0,n);
+    }
+   }
+  }
+  throw new InvalidDataException();
+ }
+ static DateTime RetryTime(DateTime now,string delay,string remaining,string reset){
+  long seconds,epoch;DateTime until=now;
+  if(long.TryParse(delay,out seconds)&&seconds>0&&seconds<31536000)until=now.AddSeconds(seconds);
+  if(remaining=="0"&&long.TryParse(reset,out epoch)&&epoch>0&&epoch<253402300799L){
+   var t=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(epoch);
+   if(t>until)until=t;
+  }
+  return until>now?until.AddSeconds(1):now.AddMinutes(5);
+ }
+ DateTime apiPause;
+ static string ReadChannel(Func<string> primary,Func<string> backup){
+  try{return primary();}
+  catch(WebException e){
+   var response=e.Response as HttpWebResponse;
+   if(response!=null)using(response){
+    int code=(int)response.StatusCode;
+    if(code!=404&&code!=403&&code!=429&&code<500)throw new InvalidDataException();
+   }
+   if(e.Status==WebExceptionStatus.TrustFailure||e.Status==WebExceptionStatus.SecureChannelFailure)throw;
+   return backup();
+  }
+ }
+ static string ApiData(){
   var q=(HttpWebRequest)WebRequest.Create("https://api.github.com/repos/Muyucu/Pusula/releases/latest");
   q.UserAgent="Pusula/"+CurrentBuild;q.AllowAutoRedirect=false;q.Timeout=q.ReadWriteTimeout=15000;
-  using(var res=q.GetResponse())using(var reader=new StreamReader(res.GetResponseStream()))
-   {
-    string data=reader.ReadToEnd();
+  using(var res=q.GetResponse())using(var reader=new StreamReader(res.GetResponseStream()))return reader.ReadToEnd();
+ }
+ static Upgrade Latest(bool verifyDownload=false){
+    string data=ReadChannel(Manifest,ApiData);
     var result=ParseRelease(data,CurrentBuild);
     if(verifyDownload){
      var published=ParseRelease(data,new Version(1,5,0,0));
@@ -43,7 +87,6 @@ partial class Vakit {
      }
     }
     return result;
-   }
  }
  static string Digest(string path){
   using(var file=File.OpenRead(path))using(var sha=SHA256.Create())
@@ -135,8 +178,9 @@ partial class Vakit {
   Glass(g,card,20,163,408,168,18);
   Txt(g,"YÜKLÜ SÜRÜM",36,176,350,20,accent,11,true);
   Txt(g,"PUSULA  "+VersionTag(CurrentBuild),36,198,370,32,fg,21,true);
-  Txt(g,updateInfo,36,235,375,26,muted,12);
-  ButtonAt(g,checking?"Kontrol ediliyor…":"Şimdi kontrol et",36,276,170,38,checking||installing?null:(Action)(()=>CheckRelease(true)));
+  Txt(g,updateInfo,36,232,375,21,muted,12);
+  if(apiPause>DateTime.UtcNow)Txt(g,(checkAutomatically?"Otomatik tekrar  ·  ":"Tekrar deneyebilirsin  ·  ")+apiPause.ToLocalTime().ToString("dd MMM HH:mm:ss",tr),36,253,375,19,accent,12,true);
+  ButtonAt(g,checking?"Kontrol ediliyor…":apiPause>DateTime.UtcNow?"Sınır doldu":"Şimdi kontrol et",36,276,170,38,checking||installing||apiPause>DateTime.UtcNow?null:(Action)(()=>CheckRelease(true)));
   ButtonAt(g,installing?"İndiriliyor…":upgrade==null?"Güncelle":VersionTag(upgrade.build)+" yükle",214,276,198,38,upgrade==null||installing||checking?null:(Action)Install,upgrade!=null&&!checking&&!installing);
   Row(g,345,"Otomatik kontrol","Açılışta ve ardından 12 saatte bir GitHub’a bak.",checkAutomatically,()=>{checkAutomatically=!checkAutomatically;if(checkAutomatically)checkAt=DateTime.UtcNow;});
   Txt(g,"Güncelleme nasıl yapılır?",20,421,408,29,fg,16,true);
@@ -150,6 +194,7 @@ partial class Vakit {
  }
  async void CheckRelease(bool manual){
   if(testing||checking||installing)return;
+  if(apiPause>DateTime.UtcNow){checkAt=apiPause;DrawPanel();return;}
   checking=true;updateInfo="GitHub kontrol ediliyor…";DrawPanel();
   try{
    var next=await Task.Run(()=>Latest());
@@ -164,7 +209,13 @@ partial class Vakit {
    var web=failure as WebException;
    var response=web==null?null:web.Response as HttpWebResponse;
    if(response!=null){
-    using(response)updateInfo=(int)response.StatusCode==429|| (int)response.StatusCode==403?"GitHub erişimi sınırladı. Bir saat sonra tekrar dene.":"GitHub yanıtı alınamadı (HTTP "+(int)response.StatusCode+").";
+    using(response){
+     int status=(int)response.StatusCode;
+     if(status==429||status==403&&(response.Headers["X-RateLimit-Remaining"]=="0"||response.Headers["Retry-After"]!=null)){
+      apiPause=checkAt=RetryTime(DateTime.UtcNow,response.Headers["Retry-After"],response.Headers["X-RateLimit-Remaining"],response.Headers["X-RateLimit-Reset"]);
+      updateInfo="GitHub sorgu sınırına ulaşıldı.";
+     }else updateInfo="GitHub yanıtı alınamadı (HTTP "+status+").";
+    }
    }else if(web==null)updateInfo="GitHub sürüm bilgisi doğrulanamadı.";
    else if(web.Status==WebExceptionStatus.Timeout)updateInfo="GitHub zamanında yanıt vermedi. Tekrar dene.";
    else if(web.Status==WebExceptionStatus.TrustFailure||web.Status==WebExceptionStatus.SecureChannelFailure)updateInfo="GitHub ile güvenli bağlantı kurulamadı.";
@@ -207,6 +258,11 @@ partial class Vakit {
   string path=Path.Combine(root,"Pusula.exe"),candidate=Application.ExecutablePath,hash=Digest(candidate);
   var u=new Upgrade{build=CurrentBuild,bytes=new FileInfo(candidate).Length,hash=hash};ValidateBuild(candidate,u);
   string body="{\"tag_name\":\"v1.10.0\",\"assets\":[{\"name\":\"Pusula.exe\",\"digest\":\"sha256:"+hash+"\",\"size\":1234}]}";
+  var now=new DateTime(2027,1,1,13,0,0,DateTimeKind.Utc);
+  if(RetryTime(now,null,"0","1798808680")!=now.AddSeconds(281)||RetryTime(now,"400","0","1798808680")!=now.AddSeconds(401)||RetryTime(now,null,"0","bad")!=now.AddMinutes(5))throw new Exception("retry headers");
+  if(ReadChannel(()=>body,()=>{throw new Exception("unnecessary API request");})!=body||
+     ReadChannel(()=>{throw new WebException("offline");},()=>body)!=body)throw new Exception("channel");
+  log.Add("Direct manifest, API fallback, reset and retry headers OK");
   if(ParseRelease(body,new Version(1,9,0,0))==null||ParseRelease(body,new Version(1,10,0,0))!=null||ParseRelease(body,new Version(2,0,0,0))!=null)throw new Exception("version compare");
   foreach(var bad in new[]{body.Replace(hash,"bad"),body.Replace("1.10.0","1.10.0-beta"),body.Replace("{\"tag","{\"prerelease\":true,\"tag")}){
    try{ParseRelease(bad,new Version(1,0,0,0));throw new Exception("invalid release");}catch(InvalidDataException){}
