@@ -1,4 +1,5 @@
 using System;
+using System.Device.Location;
 using System.IO;
 using System.Net;
 using System.Drawing;
@@ -12,7 +13,7 @@ using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 [assembly: System.Reflection.AssemblyProduct("PUSULA")]
 class Vakit:Form {
  const string seed=@"2027-01-01 06:32 07:59 12:58 15:27 17:48 19:10
@@ -40,10 +41,9 @@ class Vakit:Form {
 2027-01-23 06:30 07:54 13:07 15:46 18:09 19:29
 2027-01-24 06:29 07:54 13:07 15:47 18:10 19:30
 2027-01-25 06:29 07:53 13:07 15:48 18:11 19:30";
- const string url="https://namazvakitleri.diyanet.gov.tr/tr-TR/9676/konya-icin-namaz-vakti";
  static CultureInfo tr=new CultureInfo("tr-TR");
  static bool simulation; static DateTime Now {get{return simulation?new DateTime(2027,1,1,12,32,0):DateTime.UtcNow.AddHours(3);}}
- static string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Pusula")+"\\", cache=dir+"Konya.txt";
+ static string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Pusula")+"\\";
  Dictionary<DateTime,string[]> days=new Dictionary<DateTime,string[]>();
  string[] names={"İmsak","Güneş","Öğle","İkindi","Akşam","Yatsı"};
  Timer timer=new Timer();
@@ -95,11 +95,10 @@ class Vakit:Form {
  if(code<=77||code==85||code==86)return "Karlı";
  return code>=95?"Fırtınalı":"Sağanak";}
 
- const string weather="https://api.open-meteo.com/v1/forecast?latitude=37.87&longitude=32.49&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_days=2&timezone=Europe%2FIstanbul",
- market="https://finans.truncgil.com/v4/today.json",fuel="https://www.doviz.com/akaryakit-fiyatlari/konya/karatay",
+ const string market="https://finans.truncgil.com/v4/today.json",
  run=@"Software\Microsoft\Windows\CurrentVersion\Run";
- string[] links={url,weather,market,fuel};
- string[] titles={"Namaz vakti","Konya","Döviz","Gram altın","Karatay • PO","Sistem","Pil","Saat"};
+ string[] links={"https://namazvakitleri.diyanet.gov.tr/","https://open-meteo.com/",market,"https://www.doviz.com/akaryakit-fiyatlari"};
+ string[] titles={"Namaz vakti","Hava durumu","Döviz","Gram altın","Yakıt • PO","Sistem","Pil","Saat"};
  string[] glyph={"☾","☁","₺","◆","◈","▥","▰","◷"};
  int[] seconds={12,5,5,5,5,4,4,3},src={0,1,2,2,3,-1,-1,-1};
  string[] values=new string[8],data=new string[4];
@@ -131,7 +130,7 @@ class Vakit:Form {
  JavaScriptSerializer json=new JavaScriptSerializer();
  static string Clean(string s){return Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(s,"<[^>]*>"," ")) ,@"\s+"," ").Trim();}
  static string Get(string address){
- var req=(HttpWebRequest)WebRequest.Create(address);req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pusula/1.0";req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+ var req=(HttpWebRequest)WebRequest.Create(address);req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pusula/1.4";req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
  using(var res=req.GetResponse())using(var sr=new StreamReader(res.GetResponseStream()))return sr.ReadToEnd();}
  static string Price(object v){
  string str=Convert.ToString(v,CultureInfo.InvariantCulture);
@@ -174,12 +173,14 @@ class Vakit:Form {
  data[i]=raw;}
  void Schedule(int i){due[i]=i==0?stamp[i].Date.AddDays(1):stamp[i].AddMinutes(i==1?30:i==2?15:180);}
  async void RefreshFeed(int i){
- if(fetching[i]||testing)return;fetching[i]=true;
+ if(fetching[i]||testing||i!=2&&place==null)return;fetching[i]=true;
+ int currentRevision=revision;string address=links[i];
  try{
- string r=await Task.Run(()=>{try{return Extract(i,Get(links[i]));}catch{if(i!=2)throw;return Extract(i,Get("https://finans.truncgil.com/today.json"));}});
+ string r=await Task.Run(()=>{try{return Extract(i,Get(address));}catch{if(i!=2)throw;return Extract(i,Get("https://finans.truncgil.com/today.json"));}});
+ if(IsDisposed||i!=2&&currentRevision!=revision)return;
  if(i==0){var today=Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);var check=r.Split('\n').First(x=>x.StartsWith(today+" ")).Split(' ');if(check.Length!=7||check.Skip(1).Any(t=>!Regex.IsMatch(t,@"^([01]\d|2[0-3]):[0-5]\d$"))||check.Skip(1).Distinct().Count()!=6||!check.Skip(1).SequenceEqual(check.Skip(1).OrderBy(t=>t)))throw new FormatException();}Apply(i,r);stamp[i]=Now;failed[i]=false;Schedule(i);
- try{File.WriteAllText(dir+i+".cache",stamp[i].Ticks+"\n"+r);}catch{}
- }catch{failed[i]=true;due[i]=Now.AddMinutes(i==0?15:5);}
+ try{File.WriteAllText(CachePath(i),stamp[i].Ticks+"\n"+r);}catch{}
+ }catch{if(IsDisposed||i!=2&&currentRevision!=revision)return;failed[i]=true;due[i]=Now.AddMinutes(i==0?15:5);}
  fetching[i]=false;DrawPanel();}
  [DllImport("kernel32.dll")]static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
  [DllImport("kernel32.dll")]static extern bool GlobalMemoryStatusEx([In,Out]long[] mem);
@@ -200,7 +201,8 @@ class Vakit:Form {
  var n=Now;
  if(n>=themeTime){Theme();themeTime=n.AddSeconds(20);}
  if(seconds[5]>0||seconds[6]>0)SystemInfo();string b;string a=Next(n,out b);
- values[0]=a+"   "+b;values[7]=n.ToString("HH:mm:ss    d MMM ddd",tr);
+ values[0]=place==null?"Konum seç":a+"   "+b;
+ if(locate&&!choosing&&!locating&&n>=nextFix)Locate();values[7]=n.ToString("HH:mm:ss    d MMM ddd",tr);
  for(int j=0;j<4;j++)if(n>=due[j]&&Enumerable.Range(0,8).Any(x=>src[x]==j&&seconds[x]>0))RefreshFeed(j);
  int pick=active;
  if(auto&&urgent&&Ready(0))pick=0;
@@ -220,7 +222,7 @@ class Vakit:Form {
  Rectangle r;var s=Screen.FromRectangle(Bounds).Bounds;
  IntPtr win=GetForegroundWindow();
  bool full=win!=IntPtr.Zero&&win!=GetShellWindow()&&GetWindowRect(win,out r)&&r.X<=s.Left&&r.Y<=s.Top&&r.Width>=s.Right&&r.Height>=s.Bottom;
- if(!drag){if(seconds.All(x=>x==0)||(hideFull&&full&&panel==null)){if(Opacity!=0)Opacity=0;}else{if(Opacity!=1)Opacity=1;if(panel==null)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,19);}}}
+ if(!drag){if(seconds.All(x=>x==0)||(hideFull&&full&&panel==null)){if(Opacity!=0)Opacity=0;}else{if(Opacity!=1)Opacity=1;if(!choosing&&panel==null)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,19);}}}
  [DllImport("user32.dll")]static extern IntPtr GetShellWindow();
 
  int D(float x){return (int)Math.Round(x*scale);}
@@ -241,7 +243,8 @@ class Vakit:Form {
  if(i==4)t="PO   "+t;
  if(i==0&&t.StartsWith("İmsak")&&Now.Hour>16)t="Yarın "+t;
  if(i==3)t="Gram   "+t;
- if(i==1)t="Konya   "+t;
+ if(i==1&&place!=null)t=(place.town=="Merkez"?place.city:place.town)+"  "+t;
+ if(i==0&&place!=null&&place.central)t="İl • "+t;
  Txt(g,t,36,y,190,34,fg,t.Length>24?11:13,true);
  Txt(g,Stale(i)?"•":locked?"▪":"›",226,y,15,34,Stale(i)?Color.DarkOrange:muted,17,true,true);}
  protected override void OnPaint(PaintEventArgs e){
@@ -257,7 +260,7 @@ class Vakit:Form {
  void DrawPanel(){if(panel!=null)panel.Invalidate();}
  string Status(int j){
  int f=src[j];if(f<0)return j==6&&values[6]==null?"Pil bulunamadı":"Bu bilgisayar";
- string source=new[]{"Diyanet","Open-Meteo","Trunçgil • satış","Döviz.com • TL/L"}[f];
+ string source=new[]{place!=null&&place.central?"Diyanet • "+place.city+" il merkezi":"Diyanet","Open-Meteo","Trunçgil • satış","Döviz.com • TL/L"}[f];
  if(testing&&f>0)return source+"   /   Örnek veri";if(fetching[f])return source+"   /   Yenileniyor…";
  if(stamp[f]==DateTime.MinValue)return source+"   /   "+(j==0&&days.ContainsKey(Now.Date)?"Kayıtlı takvim":"Veri yok");
  string date=stamp[f].ToString("dd.MM HH:mm",tr);
@@ -266,8 +269,7 @@ class Vakit:Form {
  return source+"   /   "+(Stale(j)?"Kayıt • ":"")+date;}
  void PanelPaint(Graphics g){
  g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
- Txt(g,"◈",14,10,30,34,accent,23,false,true);
- Txt(g,"PUSULA",49,10,105,34,fg,17,true);
+ Fill(g,card,14,10,106,34);Txt(g,"Konum  ›",14,10,106,34,accent,13,true,true);
  Fill(g,card,127,10,137,34);Txt(g,"★  Bizi değerlendir",127,10,137,34,accent,12,true,true);
  Txt(g,settings?"Özet":"Ayarlar",270,10,80,34,accent,13,true,true);
  Txt(g,"×",352,8,34,35,fg,21,false,true);
@@ -296,8 +298,8 @@ class Vakit:Form {
  Txt(g,auto?"Öncelik açık":"Öncelik kapalı",218,450,152,30,accent,13,true,true);
  Txt(g,(started?"●   ":"○   ")+"Windows açıldığında çalıştır",20,482,350,30,fg,13,true);}
  Fill(g,card,14,517,364,99);
- Txt(g,locked?"Konum kilitli":"Konum serbest",26,522,153,24,fg,14,true);
- Txt(g,target.HasValue?"Kayıtlı nokta   "+target.Value.X+" × "+target.Value.Y:"Henüz nokta kaydedilmedi",26,547,218,21,muted,12);
+ Txt(g,PlaceLabel(),24,521,218,24,fg,12,true);
+ Txt(g,(locked?"Kilitli":"Serbest")+(target.HasValue?"   •   Hedef "+target.Value.X+" × "+target.Value.Y:"   •   Kayıtlı nokta yok"),26,547,218,21,muted,12);
  Fill(g,bg,246,530,120,30);Txt(g,locked?"Kilidi aç":"Kilitle",246,530,120,30,accent,13,true,true);
  Fill(g,bg,24,575,163,31);Fill(g,bg,194,575,172,31);
  Txt(g,target.HasValue?"Noktayı değiştir":"Burayı kaydet",24,575,163,31,accent,12,true,true);
@@ -308,11 +310,11 @@ class Vakit:Form {
  Txt(g,"Çıkış",304,626,74,36,muted,12,true,true);}
  void Sources(){
  var m=new ContextMenuStrip();
- string[] labels={"Diyanet • Konya","Open-Meteo","Trunçgil Finans","Döviz.com • Karatay"};
+ string[] labels={"Diyanet","Open-Meteo","Trunçgil Finans","Döviz.com"};
  for(int i=0;i<4;i++){var address=i==1?"https://open-meteo.com/":links[i];m.Items.Add(labels[i],null,(o,e)=>{try{Process.Start(address);}catch{}});}
  m.Closed+=(o,e)=>m.Dispose();m.Show(Cursor.Position);}
  void ClickPanel(int x,int y){
- if(y<46){if(x>=127&&x<264&&y>=10&&y<44){Review();return;}if(x>350){panel.Close();return;}if(x>=265)settings=!settings;}
+ if(y<46){if(x>=14&&x<120){Choose();return;}if(x>=127&&x<264&&y>=10&&y<44){Review();return;}if(x>350){panel.Close();return;}if(x>=265)settings=!settings;}
  else if(y>=530&&y<560&&x>=246&&x<366){ToggleLock();}
  else if(y>=575&&y<606){if(x>=24&&x<187)Remember();else if(x>=194&&x<366)Go();}
  else if(y>=626&&y<=662){
@@ -330,7 +332,7 @@ class Vakit:Form {
  Save();Tick();}
  void Open(bool options){
  if(panel!=null){if(options&&!settings){settings=true;DrawPanel();}else panel.Close();return;}settings=options;
- panel=new Sheet{Text="PUSULA 1.3 • Konya",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=bg,KeyPreview=true,Cursor=Cursors.Hand};
+ panel=new Sheet{Text="PUSULA 1.4 • Türkiye",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=bg,KeyPreview=true,Cursor=Cursors.Hand};
  var s=Screen.FromRectangle(Bounds).WorkingArea;
  panel.ClientSize=new Size(D(392),Math.Min(s.Height,D(675)));panel.AutoScroll=true;panel.AutoScrollMinSize=new Size(0,D(675));
  PlacePanel();
@@ -392,10 +394,7 @@ class Vakit:Form {
  public Vakit(bool test){
  testing=test;simulation=test;
  if(!test)try{Directory.CreateDirectory(dir);}catch{dir=AppDomain.CurrentDomain.BaseDirectory;}
- Read(seed);if(!test)for(int i=0;i<4;i++)try{
- var lines=File.ReadAllText(dir+i+".cache").Split(new[]{'\n'},2);
- var dt=new DateTime(long.Parse(lines[0]));if(dt>Now)continue;
- Apply(i,lines[1]);stamp[i]=dt;Schedule(i);}catch{}
+ if(test){SwitchPlace(places.Single(p=>p.key=="konya-karatay"));Read(seed);}else LoadPlace();
  FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;StartPosition=FormStartPosition.Manual;
  using(var g=CreateGraphics())scale=Math.Min(g.DpiX/96f,Screen.AllScreens.Min(m=>m.WorkingArea.Height)/676f);
  Size=new Size(D(246),D(34));Home();
@@ -404,8 +403,8 @@ class Vakit:Form {
  progress.Interval=20;progress.Tick+=(o,e)=>Frame();
  Theme();anim.Interval=16;anim.Tick+=(o,e)=>{if(sw.ElapsedMilliseconds>=270)anim.Stop();Invalidate();};
   if(!test){
- var tray=new NotifyIcon{Text="PUSULA 1.3 • Konya",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,Visible=true};
- var ctx=new ContextMenuStrip();ctx.Items.Add("Özet",null,(o,e)=>Open(false));ctx.Items.Add("Ayarlar",null,(o,e)=>Open(true));ctx.Items.Add("Tümünü aç",null,(o,e)=>AllCards(true));ctx.Items.Add("Tümünü kapat",null,(o,e)=>AllCards(false));
+ var tray=new NotifyIcon{Text="PUSULA 1.4 • Türkiye",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,Visible=true};
+ var ctx=new ContextMenuStrip();ctx.Items.Add("Konum seç",null,(o,e)=>Choose());ctx.Items.Add("Özet",null,(o,e)=>Open(false));ctx.Items.Add("Ayarlar",null,(o,e)=>Open(true));ctx.Items.Add("Tümünü aç",null,(o,e)=>AllCards(true));ctx.Items.Add("Tümünü kapat",null,(o,e)=>AllCards(false));
  ctx.Items.Add(new ToolStripSeparator());
  var toggle=ctx.Items.Add("Kilitle",null,(o,e)=>ToggleLock());
  var savePoint=ctx.Items.Add("Burayı kaydet",null,(o,e)=>Remember());
@@ -432,9 +431,147 @@ class Vakit:Form {
  MouseMove+=(o,e)=>{if(drag&&Math.Abs(Cursor.Position.X-origin.X)+Math.Abs(Cursor.Position.Y-origin.Y)>3)MoveBox(new Point(initial.X+Cursor.Position.X-origin.X,initial.Y+Cursor.Position.Y-origin.Y));};
  MouseUp+=(o,e)=>{Point cursor=Cursor.Position;FinishDrag(cursor);if(e.Button==MouseButtons.Right||Math.Abs(cursor.X-origin.X)+Math.Abs(cursor.Y-origin.Y)<=3)Open(e.Button==MouseButtons.Right);};
  MouseCaptureChanged+=(o,e)=>{if(drag&&!Capture)FinishDrag(Cursor.Position);};
- Shown+=(o,e)=>{progress.Start();Tick();timer.Interval=1000;timer.Tick+=(x,y)=>Tick();timer.Start();};}
+ Shown+=(o,e)=>{if(place==null&&!locate)BeginInvoke(new Action(Choose));progress.Start();Tick();timer.Interval=1000;timer.Tick+=(x,y)=>Tick();timer.Start();};}
+
+
+ // Only district centres and the selected district key are used by data providers.
+ sealed class Place {
+  public string city,town,id,key,lat,lon,area;
+  public bool central;
+  public double y,x;
+  public string Label {get{return city+" / "+town;}}
+  public string Prayer {get{return "https://namazvakitleri.diyanet.gov.tr/tr-TR/"+id+"/namaz-vakitleri";}}
+  public string Weather {get{return "https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_days=2&timezone=Europe%2FIstanbul";}}
+  public string Fuel {get{return "https://www.doviz.com/akaryakit-fiyatlari/"+area+"/"+Slug(town);}}
+  public Place(string line){
+   var a=line.Split('|');city=a[0];town=a[1];lat=a[2];lon=a[3];id=a[4];central=a[5]=="1";
+   x=double.Parse(lon,CultureInfo.InvariantCulture);y=double.Parse(lat,CultureInfo.InvariantCulture);
+   area=Slug(city);key=area+"-"+Slug(town);
+   if(area=="istanbul")area+=("adalar atasehir beykoz cekmekoy kadikoy kartal maltepe pendik sancaktepe sultanbeyli sile tuzla umraniye uskudar".Split(' ').Contains(Slug(town))?"-anadolu":"-avrupa");
+  }
+ }
+ static string Slug(string name){
+  return Regex.Replace(name.ToLower(tr).Normalize(System.Text.NormalizationForm.FormD).Replace("ı","i"),@"\p{Mn}","").Replace(" ","-");}
+ static Place[] Catalog(){
+  using(var stream=typeof(Vakit).Assembly.GetManifestResourceStream("ilceler.txt"))
+  using(var reader=new StreamReader(stream))return reader.ReadToEnd().Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Select(l=>new Place(l)).ToArray();}
+ Place[] places=Catalog();
+ Place place;
+ bool locate,locating,choosing,unverified;
+ int revision,requestNo;
+ DateTime nextFix;
+
+ static double Distance(Place p,double y,double x){
+  double dx=(p.x-x)*Math.Cos(y*Math.PI/180)*111.32,dy=(p.y-y)*111.32;
+  return Math.Sqrt(dx*dx+dy*dy);}
+ Place Nearest(double y,double x,double accuracy){
+  if(!(accuracy>=0&&accuracy<=15000&&y>=35.7&&y<=42.2&&x>=25.5&&x<=45))return null;
+  var best=places.OrderBy(p=>Distance(p,y,x)).First();
+  return Distance(best,y,x)<=45?best:null;}
+ string CachePath(int i){return dir+(i==2?"2":place.key+"-"+place.id+"-"+i)+".cache";}
+ void SwitchPlace(Place selected){
+  if(place==selected)return;
+  revision++;place=selected;days.Clear();rain=false;urgent=false;active=-1;anim.Stop();prior=caption="";
+  links[0]=selected==null?"https://namazvakitleri.diyanet.gov.tr/":selected.Prayer;
+  links[1]=selected==null?"https://open-meteo.com/":selected.Weather;
+  links[3]=selected==null?"https://www.doviz.com/akaryakit-fiyatlari":selected.Fuel;
+  foreach(int i in new[]{0,1,3}){
+   values[i==3?4:i]=null;data[i]=null;stamp[i]=due[i]=DateTime.MinValue;fetching[i]=failed[i]=false;
+   if(!testing&&selected!=null)LoadFeed(i);}
+  Invalidate();DrawPanel();}
+ void LoadFeed(int i){
+  try{
+   var lines=File.ReadAllText(CachePath(i)).Split(new[]{'\n'},2);
+   var dt=new DateTime(long.Parse(lines[0]));if(dt>Now)return;
+   Apply(i,lines[1]);stamp[i]=dt;Schedule(i);
+   if(i==0&&!days.ContainsKey(Now.Date))due[i]=DateTime.MinValue;
+  }catch{}}
+ void SavePlace(){
+  if(testing)return;
+  try{File.WriteAllLines(dir+"bolge.txt",new[]{place==null?"":place.key,locate.ToString()});}
+  catch{MessageBox.Show("Konum seçimi bu oturumda geçerli. Kayıt klasörüne yazılamadı.");}}
+ void LoadPlace(){
+  try{var a=File.ReadAllLines(dir+"bolge.txt");locate=bool.Parse(a[1]);unverified=locate;SwitchPlace(places.FirstOrDefault(p=>p.key==a[0]));}catch{}
+  LoadFeed(2);}
+ Place WindowsFix(){
+  try{
+   using(var watcher=new GeoCoordinateWatcher(GeoPositionAccuracy.Default)){
+    if(!watcher.TryStart(false,TimeSpan.FromSeconds(10)))return null;
+    for(int i=0;i<40;i++){
+     var pos=watcher.Position;
+     if(pos!=null&&!pos.Location.IsUnknown&&Math.Abs((DateTimeOffset.UtcNow-pos.Timestamp).TotalMinutes)<30)
+      return Nearest(pos.Location.Latitude,pos.Location.Longitude,pos.Location.HorizontalAccuracy);
+     if(watcher.Permission==GeoPositionPermission.Denied)break;
+     System.Threading.Thread.Sleep(200);
+    }
+   }
+  }catch{}
+  return null;}
+ async void Locate(){
+  if(testing||!locate||locating||choosing)return;
+  locating=true;int token=++requestNo;nextFix=Now.AddMinutes(15);
+  var found=await Task.Run(()=>WindowsFix());
+  if(IsDisposed||token!=requestNo)return;locating=false;
+  if(choosing||!locate)return;
+  unverified=found==null;
+  if(found!=null&&place!=found){SwitchPlace(found);SavePlace();}
+  if(found==null&&place==null)Choose();
+  DrawPanel();}
+ string PlaceLabel(){
+  return (place==null?"İl ve ilçe seç":place.Label)+(locating?" · Aranıyor":!locate?"":unverified?" · Son kayıt":" · Yaklaşık");}
+ void Choose(){
+  if(choosing||testing)return;
+  choosing=true;requestNo++;locating=false;
+  if(panel!=null)panel.Close();
+  using(var f=new Form()){
+   f.Text="PUSULA 1.4  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
+   f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;f.MinimizeBox=false;
+   f.Font=new Font("Segoe UI",10);f.BackColor=bg;f.ForeColor=fg;f.ClientSize=new Size(D(456),D(428));
+   var title=new Label{Text="İl ve ilçe seçimi",Bounds=Box(22,19,405,34),Font=new Font("Segoe UI",14,FontStyle.Bold),ForeColor=accent};
+   var info=new Label{Text="Otomatik mod, Windows konumunu yaklaşık 15 dakikada bir kontrol eder. En yakın ilçe merkezini önerir. Sınıra yakınsan elle seç. Cihaz koordinatın kaydedilmez. Hava servisine ilçe merkezinin koordinatları gönderilir.",Bounds=Box(22,56,410,102)};
+   var detect=new Button{Text="Windows ile konumumu bul",Bounds=Box(22,158,410,38),ForeColor=bg,BackColor=accent,FlatStyle=FlatStyle.Flat};
+   var cities=new ComboBox{Bounds=Box(22,223,197,30),DropDownStyle=ComboBoxStyle.DropDownList};
+   var towns=new ComboBox{Bounds=Box(231,223,201,30),DropDownStyle=ComboBoxStyle.DropDownList};
+   var track=new CheckBox{Text="Otomatik konum değişimini takip et",Bounds=Box(22,261,412,30),Checked=locate};
+   var status=new Label{Bounds=Box(22,296,412,67),ForeColor=muted};
+   var save=new Button{Text="Uygula",Bounds=Box(236,372,196,36),ForeColor=bg,BackColor=accent,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.OK};
+   var cancel=new Button{Text="Vazgeç",Bounds=Box(22,372,195,36),ForeColor=fg,BackColor=card,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
+   f.Controls.AddRange(new Control[]{title,info,detect,cities,towns,track,status,save,cancel,new Label{Text="İl",Bounds=Box(22,200,195,22)},new Label{Text="İlçe",Bounds=Box(231,200,195,22)}});
+   f.AcceptButton=save;f.CancelButton=cancel;
+   bool filling=true;Place candidate=null;
+   Action show=()=>{candidate=places.FirstOrDefault(p=>p.city==cities.Text&&p.town==towns.Text);save.Enabled=candidate!=null;
+    status.Text=candidate==null?"İl ve ilçe seçin veya Windows ile konumunuzu bulun.":candidate.Label+"\n"+(candidate.central?"İlçeye ait ayrı kayıt yok. İl merkezi takvimi kullanılacak.":"Diyanet takvimi • "+candidate.id);};
+   cities.SelectedIndexChanged+=(o,e)=>{towns.Items.Clear();towns.Items.AddRange(places.Where(p=>p.city==cities.Text).Select(p=>p.town).OrderBy(x=>x,StringComparer.Create(tr,true)).ToArray());if(!filling)track.Checked=false;show();};
+   towns.SelectedIndexChanged+=(o,e)=>{if(!filling)track.Checked=false;show();};
+   cities.Items.AddRange(places.Select(p=>p.city).Distinct().OrderBy(x=>x,StringComparer.Create(tr,true)).ToArray());
+   if(place!=null){cities.SelectedItem=place.city;towns.SelectedItem=place.town;}
+   filling=false;show();
+   if(unverified)status.Text="Konum doğrulanamadı. Windows konum iznini kontrol et veya elle seç.";
+   detect.Click+=async(o,e)=>{
+    detect.Enabled=cities.Enabled=towns.Enabled=track.Enabled=save.Enabled=false;status.Text="Windows konumu aranıyor…";
+    var found=await Task.Run(()=>WindowsFix());
+    if(f.IsDisposed||!f.Visible)return;
+    detect.Enabled=cities.Enabled=towns.Enabled=track.Enabled=true;
+    if(found==null){track.Checked=false;save.Enabled=candidate!=null;status.Text="Konum alınamadı. Windows konum iznini kontrol et veya elle seç.";return;}
+    filling=true;cities.SelectedItem=found.city;towns.SelectedItem=found.town;track.Checked=true;filling=false;show();
+    status.Text="Yaklaşık • "+status.Text;};
+   if(f.ShowDialog(this)==DialogResult.OK&&candidate!=null){
+    locate=track.Checked;unverified=false;nextFix=Now;SwitchPlace(candidate);SavePlace();}
+  }
+  choosing=false;Tick();}
 
  void Test(){
+ if(places.Length!=973||places.Select(p=>p.city).Distinct().Count()!=81||places.Select(p=>p.key).Distinct().Count()!=973)throw new Exception("catalog");
+ foreach(var p in places){
+  if(!Regex.IsMatch(p.key,"^[a-z0-9-]+$")||!Regex.IsMatch(p.id,"^[0-9]+$")||!p.Weather.Contains(p.lat)||!p.Prayer.Contains(p.id)||!p.Fuel.EndsWith("/"+Slug(p.town))||Nearest(p.y,p.x,100)!=p)throw new Exception("district "+p.key);
+ }
+ if(Nearest(51,12,2)!=null||Nearest(37.8,32.5,90000)!=null)throw new Exception("accuracy");
+ if(!places.Single(p=>p.key=="istanbul-kadikoy").Fuel.Contains("istanbul-anadolu")||!places.Single(p=>p.key=="istanbul-besiktas").Fuel.Contains("istanbul-avrupa"))throw new Exception("istanbul");
+ var original=place;var oldCache=CachePath(0);int previous=revision;values[4]="old";values[1]="old";
+ SwitchPlace(places.Single(p=>p.key=="ankara-cankaya"));
+ if(days.Count!=0||values[4]!=null||values[1]!=null||revision==previous||CachePath(0)==oldCache||!place.central)throw new Exception("isolation");
+ SwitchPlace(original);Read(seed);
+ if(!links[0].Contains("17872")||!links[3].EndsWith("konya/karatay"))throw new Exception("karatay");
  if(Remaining(0,5)!=1||Remaining(2.5,5)!=0.5||Remaining(5.1,5)!=0||Remaining(0.02,5)>=1)throw new Exception("progress");
  if(ClampBox(new Point(-140,99),new Size(246,34),new Rectangle(-1920,0,1920,1080))!=new Point(-246,99)||ClampBox(new Point(1900,-200),new Size(246,34),new Rectangle(1920,-100,1280,720))!=new Point(1920,-100))throw new Exception("display");
  var log=new List<string>();string b;
@@ -468,10 +605,10 @@ class Vakit:Form {
  if(seconds.Any(x=>x>0)||active!=-1)throw new Exception("last card");
  ClickPanel(55,123);if(active!=0||seconds[0]!=13)throw new Exception("individual restore");
  AllCards(true);Go();if(Location!=a2)throw new Exception("new target");
- log.Add("lock / go / change / restore / all / individual OK");
+ log.Add("81 provinces, 973 locations, routing, isolation, accuracy OK");log.Add("lock / go / change / restore / all / individual OK");
  using(var bmp=new Bitmap(392,675))using(var g=Graphics.FromImage(bmp)){g.Clear(bg);PanelPaint(g);bmp.Save("Pusula-Ayarlar.png");}
  File.WriteAllLines("results.txt",log.Concat(new[]{"PASS"}));}
  [STAThread]static void Main(string[] args){
  SetProcessDPIAware();Application.EnableVisualStyles();ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
  if(args.Length>0&&args[0]=="test"){try{new Vakit(true).Test();}catch(Exception ex){File.WriteAllText("results.txt",ex.ToString());}return;}
- bool fresh;using(var mutex=new System.Threading.Mutex(true,"PusulaKonya1",out fresh)){if(fresh)Application.Run(new Vakit(false));else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.3");}}}
+ bool fresh;using(var mutex=new System.Threading.Mutex(true,"PusulaKonya1",out fresh)){if(fresh)Application.Run(new Vakit(false));else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.4");}}}
