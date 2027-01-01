@@ -116,14 +116,13 @@ class Vakit:Form {
  double duration=1;
  static double Remaining(double used,double total){return Math.Max(0,Math.Min(1,1-used/Math.Max(1,total)));}
  void Frame(){
- if(Opacity==0||active<0||!motion||!Bar())return;
+ if(Opacity==0||active<0||!Bar())return;
  if(elapsed.Elapsed.TotalSeconds>=duration){Tick();return;}
  Invalidate(Box(0,31,246,3));}
  
  Timer anim=new Timer();
  Stopwatch sw=new Stopwatch();
- string prior="",caption="";
- int prev;
+ string caption="";
  float scale;
  Form panel;
  Color bg,card,fg,muted,accent;
@@ -211,17 +210,6 @@ class Vakit:Form {
  if(pick<0){active=-1;EndMotion();caption="";}
  else if(active!=pick||until<=n||elapsed.Elapsed.TotalSeconds>=duration)SelectCard(pick,1,n);
 
-
-
-
-
-
-
-
-
-
-
-
  if(active>=0)caption=values[active];Invalidate();DrawPanel();
  if(!drag&&Now>=displayCheck){displayCheck=Now.AddSeconds(3);Point here=Fit(Location);if(here!=Location){Location=here;PlacePanel();}}
  Rectangle r;var s=Screen.FromRectangle(Bounds).Bounds;
@@ -232,7 +220,7 @@ class Vakit:Form {
   if(Math.Abs(Opacity-opacity)>.001)Opacity=opacity;
   if(opacity>0&&!testing&&!choosing&&panel==null)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,19);
   if(opacity>0&&n>=nextColor&&panel==null)Sample();
-  if(!testing)progress.Enabled=opacity>0&&Bar()&&motion;
+  if(!testing)progress.Enabled=opacity>0&&Bar();
  }}
  [DllImport("user32.dll")]static extern IntPtr GetShellWindow();
 
@@ -326,7 +314,7 @@ class Vakit:Form {
   anim.Stop();if(outgoing!=null)outgoing.Dispose();if(incoming!=null)incoming.Dispose();
   outgoing=incoming=null;}
  Bitmap StripImage(int i,string value){
-  var bmp=new Bitmap(D(246),D(34));
+  var bmp=new Bitmap(D(246),D(34),System.Drawing.Imaging.PixelFormat.Format24bppRgb);
   using(var g=Graphics.FromImage(bmp)){g.Clear(stripBg);Strip(g,i,value,0);}
   return bmp;}
  static void Fade(Graphics g,Bitmap bmp,float opacity,int x,int y){
@@ -366,13 +354,6 @@ class Vakit:Form {
   using(var track=new SolidBrush(Mix(stripBg,stripText,19)))g.FillRectangle(track,9*scale,32*scale,225*scale,2*scale);
   using(var ink=new SolidBrush(StripInk(active)))g.FillRectangle(ink,9*scale,32*scale,(float)(225*scale*fraction),2*scale);}
  Color StripInk(int i){return Luma(stripBg)>149?(i==0&&urgent?Color.Maroon:Color.FromArgb(0,83,92)):(i==0&&urgent?Color.Orange:Color.FromArgb(128,245,212));}
-
-
-
-
-
-
-
 
  class Sheet:Form{public Sheet(){DoubleBuffered=true;}}
  bool started;
@@ -532,46 +513,6 @@ class Vakit:Form {
   zone.Run();if(IsDisposed)return;Save();Tick();if(panel!=null)panel.Refresh();}
  void ClickPanel(int x,int y){InvokeZone(zones.FirstOrDefault(z=>z.Rect.Contains(x,y)));}
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
  void Sources(){
  var m=new ContextMenuStrip();
  string[] labels={"Diyanet","Open-Meteo","Trunçgil Finans","Döviz.com"};
@@ -609,32 +550,6 @@ class Vakit:Form {
    if(e.KeyCode==Keys.Enter&&focus>=0&&focus<zones.Count){e.SuppressKeyPress=true;InvokeZone(zones[focus]);}
    if(e.KeyCode==Keys.Left||e.KeyCode==Keys.Right)SetPage((page+(e.KeyCode==Keys.Left?3:1))%4);};
   panel.FormClosed+=(o,e)=>{previewTimer.Stop();preview.Reset();slider=0;panel=null;};panel.Show(this);}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
  void Home(){var s=Screen.PrimaryScreen;int h=s.Bounds.Bottom-s.WorkingArea.Bottom;
  Location=new Point(s.Bounds.Left+Math.Min(190,s.Bounds.Width/7),h>=Height?s.WorkingArea.Bottom+(h-Height)/2:s.WorkingArea.Bottom-Height-4);}
@@ -729,7 +644,7 @@ class Vakit:Form {
  MouseMove+=(o,e)=>{if(drag&&Math.Abs(Cursor.Position.X-origin.X)+Math.Abs(Cursor.Position.Y-origin.Y)>3)MoveBox(new Point(initial.X+Cursor.Position.X-origin.X,initial.Y+Cursor.Position.Y-origin.Y));};
  MouseUp+=(o,e)=>{Point cursor=Cursor.Position;FinishDrag(cursor);if(e.Button==MouseButtons.Right||Math.Abs(cursor.X-origin.X)+Math.Abs(cursor.Y-origin.Y)<=3)Open(e.Button==MouseButtons.Right);};
  MouseCaptureChanged+=(o,e)=>{if(drag&&!Capture)FinishDrag(Cursor.Position);};
- Shown+=(o,e)=>{if(place==null&&!locate)BeginInvoke(new Action(Choose));progress.Start();Tick();timer.Interval=1000;timer.Tick+=(x,y)=>Tick();timer.Start();};}
+ Shown+=(o,e)=>{if(place==null&&!locate)BeginInvoke(new Action(Choose));Tick();timer.Interval=1000;timer.Tick+=(x,y)=>Tick();timer.Start();};}
 
 
  // Only district centres and the selected district key are used by data providers.
@@ -769,7 +684,7 @@ class Vakit:Form {
  string CachePath(int i){return dir+(i==2?"2":place.key+"-"+place.id+"-"+i)+".cache";}
  void SwitchPlace(Place selected){
   if(place==selected)return;
-  revision++;place=selected;days.Clear();rain=false;urgent=false;active=-1;EndMotion();prior=caption="";
+  revision++;place=selected;days.Clear();rain=false;urgent=false;active=-1;EndMotion();caption="";
   links[0]=selected==null?"https://namazvakitleri.diyanet.gov.tr/":selected.Prayer;
   links[1]=selected==null?"https://open-meteo.com/":selected.Weather;
   links[3]=selected==null?"https://www.doviz.com/akaryakit-fiyatlari":selected.Fuel;
@@ -887,7 +802,7 @@ class Vakit:Form {
   File.WriteAllLines("probe.txt",results);}
  
  void RenderPage(int index,string name){
-  page=index;preview.Reset();using(var bmp=new Bitmap(448,664))using(var g=Graphics.FromImage(bmp)){
+  page=index;preview.Reset();using(var bmp=new Bitmap(448,664,System.Drawing.Imaging.PixelFormat.Format24bppRgb))using(var g=Graphics.FromImage(bmp)){
    g.Clear(bg);PanelPaint(g);
    foreach(var z in zones)if(!new Rectangle(0,0,448,664).Contains(z.Rect))throw new Exception("outside "+z.Name);
    if(name!=null)bmp.Save(name+".png");}}
@@ -900,7 +815,7 @@ class Vakit:Form {
   if(!Bar())throw new Exception("two");
   ScrollBy(-60);if(active!=0)throw new Exception("partial wheel");
   ScrollBy(-60);if(active!=1)throw new Exception("wheel next");
-  ScrollBy(120);if(active!=0)throw new Exception("wheel reverse");
+  OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,10,10,120));if(active!=0)throw new Exception("wheel reverse");
   auto=true;urgent=true;overridePriority=false;if(Bar())throw new Exception("urgent");
   ScrollBy(-120);if(active!=1||!overridePriority)throw new Exception("manual override");
   EndMotion();using(var a=StripImage(0,"A"))using(var b=StripImage(1,"B"))
