@@ -14,7 +14,7 @@ using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
-[assembly: System.Reflection.AssemblyVersion("1.7.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
 [assembly: System.Reflection.AssemblyProduct("PUSULA")]
 partial class Vakit:Form {
  const string seed=@"2027-01-01 06:32 07:59 12:58 15:27 17:48 19:10
@@ -270,8 +270,8 @@ partial class Vakit:Form {
  Rectangle Box(int x,int y,int w,int h){return new Rectangle(D(x),D(y),D(w),D(h));}
  void Theme(){
  try{dark=mode==1||mode==0&&(int)Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","SystemUsesLightTheme",0)==0;}catch{dark=mode!=2;}
- bg=ColorTranslator.FromHtml(dark?"#121314":"#ECEBE7");card=ColorTranslator.FromHtml(dark?"#242527":"#FFFEFC");
- fg=ColorTranslator.FromHtml(dark?"#FAF9F6":"#202123");muted=ColorTranslator.FromHtml(dark?"#BEBFBE":"#58595A");accent=ColorTranslator.FromHtml(dark?"#EAC590":"#794912");
+ bg=ColorTranslator.FromHtml(dark?"#08121D":"#E6F0F8");card=ColorTranslator.FromHtml(dark?"#102337":"#F9FCFF");
+ fg=ColorTranslator.FromHtml(dark?"#F7FBFF":"#0F2337");muted=ColorTranslator.FromHtml(dark?"#BCD1E2":"#435E75");accent=ColorTranslator.FromHtml(dark?"#7DE5FA":"#005FB0");
  if(SystemInformation.HighContrast){bg=card=SystemColors.Window;fg=muted=SystemColors.WindowText;accent=SystemColors.Highlight;}
  if(!adapt)Palette(bg);if(panel!=null)panel.BackColor=bg;}
  Color Ink(int i){return i==0&&urgent||i==6&&low? (dark?Color.Orange:Color.DarkRed):i==1||i==2?(dark?Color.LightSkyBlue:Color.RoyalBlue):i==3?(dark?Color.Gold:Color.SaddleBrown):accent;}
@@ -427,11 +427,11 @@ partial class Vakit:Form {
  class Zone{public Rectangle Rect;public Action Run;public string Name;}
  List<Zone> zones=new List<Zone>();
  int focus=-1;
- bool Over(int x,int y,int w,int h){return new Rectangle(x,y,w,h).Contains(hover);}
+ bool Over(int x,int y,int w,int h){return new Rectangle(x,y-lift,w,h).Contains(hover);}
  void Target(Graphics g,int x,int y,int w,int h,string name,Action runAction){
   if(runAction==null)return;
   if(focus==zones.Count)using(var p=new Pen(accent,2))g.DrawRectangle(p,Box(x+1,y+1,w-2,h-2));
-  zones.Add(new Zone{Rect=new Rectangle(x,y,w,h),Run=runAction,Name=name});}
+  zones.Add(new Zone{Rect=new Rectangle(x,y-lift,w,h),Run=runAction,Name=name});}
  Color soft {get{return Mix(card,fg,7);}}
  Color tint {get{return Mix(card,accent,dark?14:10);}}
  // Layered optical surfaces. Only controls use the stronger lens and cursor reflection.
@@ -441,35 +441,121 @@ partial class Vakit:Form {
   p.AddArc(r.Left,r.Top,d,d,180,90);p.AddArc(r.Right-1-d,r.Top,d,d,270,90);
   p.AddArc(r.Right-1-d,r.Bottom-1-d,d,d,0,90);p.AddArc(r.Left,r.Bottom-1-d,d,d,90,90);p.CloseFigure();return p;
  }
+ // Refract only Pusula's own artwork. No desktop or other window pixels are copied.
+ Bitmap sky;
+ bool night;
+ int[] pixels;
+ readonly Dictionary<string,Bitmap> lenses=new Dictionary<string,Bitmap>();
+ int lift;
+ float glintX=-100,glintY=-100,glint;
+ Timer optics=new Timer();
+ void ReleaseGlass(){
+  foreach(var b in lenses.Values)b.Dispose();lenses.Clear();
+  if(sky!=null)sky.Dispose();sky=null;pixels=null;
+ }
+ static Bitmap Raster(int w,int h,int[] data){
+  var b=new Bitmap(w,h,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+  var bits=b.LockBits(new Rectangle(0,0,w,h),System.Drawing.Imaging.ImageLockMode.WriteOnly,b.PixelFormat);
+  try{Marshal.Copy(data,0,bits.Scan0,data.Length);}finally{b.UnlockBits(bits);}return b;
+ }
+ static int ByteVal(double d){return (int)Math.Max(0,Math.Min(255,d));}
+ void PrepareGlass(){
+  if(sky!=null&&night==dark)return;
+  ReleaseGlass();night=dark;pixels=new int[448*664];
+  for(int x=0;x<448;x++){
+   double t=x/448.0;
+   double crest=116+120*Math.Sin(t*3.8+1.7),fold=540-180*Math.Sin(t*3.3-1.3);
+   for(int y=0;y<664;y++){
+    double a=(y-crest)/107,b=(y-fold)/145;
+    double light=(.26+.74*t)/(1+a*a),sea=(1-.8*t)/(1+b*b);
+    double edge=.45/(1+48*a*a)+.36/(1+24*b*b);
+    double grain=((x*71+y*17+x*y*29)%23-11)*.23;
+    double r=dark?8+17*light+2*sea+20*edge:231-68*light-62*sea+42*edge;
+    double g=dark?18+65*light+48*sea+42*edge:239-24*light-13*sea+40*edge;
+    double bl=dark?29+89*light+43*sea+53*edge:247+6*light-17*sea+32*edge;
+    pixels[y*448+x]=Color.FromArgb(ByteVal(r+grain),ByteVal(g+grain),ByteVal(bl+grain)).ToArgb();
+   }
+  }
+  sky=Raster(448,664,pixels);
+ }
+ Bitmap Refract(int x,int y,int w,int h,int radius){
+  string key=x+","+y+","+w+","+h+","+radius;
+  Bitmap b;if(lenses.TryGetValue(key,out b))return b;
+  if(lenses.Count>=96){foreach(var old in lenses.Values)old.Dispose();lenses.Clear();}
+  int[] data=new int[w*h];double r=Math.Min(radius,Math.Min(w,h)*.5);
+  for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+   double dx=i+.5-Math.Max(r,Math.Min(w-r,i+.5)),dy=j+.5-Math.Max(r,Math.Min(h-r,j+.5));
+   double d=Math.Sqrt(dx*dx+dy*dy),depth=r-d;
+   double k=Math.Max(0,1-depth/Math.Min(9,r));
+   double bend=14*k*k/Math.Max(1,d);
+   int u=Math.Max(0,Math.Min(447,x+i-(int)(dx*bend))),v=Math.Max(0,Math.Min(663,y+j-(int)(dy*bend)));
+   data[j*w+i]=pixels[v*448+u];
+  }
+  return lenses[key]=Raster(w,h,data);
+ }
+ void Glow(Graphics g,Rectangle area,Color light){
+  using(var path=new GraphicsPath()){
+   path.AddEllipse(area);
+   using(var brush=new PathGradientBrush(path)){
+    brush.CenterColor=light;brush.SurroundColors=new[]{Color.FromArgb(0,light)};
+    g.FillPath(brush,path);
+   }
+  }
+ }
  void Glass(Graphics g,Color c,int x,int y,int w,int h,int radius,bool control=false,bool hot=false){
   if(SystemInformation.HighContrast){Fill(g,c,x,y,w,h,radius);return;}
   var rect=Box(x,y,w,h);
-  int amount=control?(hot?18:10):dark?4:2;
-  using(var shadow=Lens(x,y+1,w,h,radius))
-  using(var shade=new SolidBrush(Color.FromArgb(dark?46:16,Color.Black)))g.FillPath(shade,shadow);
+  bool solid=c==accent||c==Color.White||c.G>c.R+110;
+  bool focused=hot||Over(x,y,w,h);
+  int px=(int)glintX,py=(int)glintY+lift;
+  bool lit=glint>.01&&px>x-75&&px<x+w+75&&py>y-54&&py<y+h+54;
   using(var p=Lens(x,y,w,h,radius)){
-   using(var body=new LinearGradientBrush(rect,Mix(c,Color.White,amount),Mix(c,Color.Black,control?6:2),88f))g.FillPath(body,p);
-   if(control){
-    var state=g.Save();g.SetClip(p,CombineMode.Intersect);
-    int cx=hot?hover.X:x+w/3;
-    using(var halo=new GraphicsPath()){
-     halo.AddEllipse(Box(cx-50,y-20,100,39));
-     using(var shine=new PathGradientBrush(halo)){
-      shine.CenterColor=Color.FromArgb(hot?95:40,Color.White);shine.SurroundColors=new[]{Color.Transparent};
-      g.FillPath(shine,halo);
-     }
-    }
-    g.Restore(state);
+   if(!control||solid)using(var shadow=Lens(x,y+2,w,h,radius))
+    using(var shade=new SolidBrush(Color.FromArgb(dark?28:12,Color.Black)))g.FillPath(shade,shadow);
+   var state=g.Save();g.SetClip(p,CombineMode.Intersect);
+   if(sky!=null&&!solid&&(!control||w>45))g.DrawImage(Refract(x,y-lift,w,h,radius),rect);
+   int opacity=solid?255:control?(c==tint?183:dark?102:140):dark?147:158;
+   using(var wash=new SolidBrush(Color.FromArgb(opacity,c)))g.FillPath(wash,p);
+   using(var veil=new LinearGradientBrush(rect,Color.FromArgb(control?45:19,Color.White),Color.FromArgb(control?14:4,Color.White),65f))g.FillPath(veil,p);
+   if(lit){
+    Glow(g,Box(px-76,py-49,152,98),Color.FromArgb((int)(glint*(control?65:23)),Color.White));
+    if(control&&focused)Glow(g,Box(x+w-(px-x)-43,y+h-10,86,18),Color.FromArgb((int)(glint*115),Color.LightCyan));
    }
-   using(var edge=new LinearGradientBrush(rect,Color.FromArgb(control?125:dark?42:200,Color.White),Color.FromArgb(dark?18:24,dark?Color.White:Color.Black),78f))
-   using(var pen=new Pen(edge,Math.Max(1f,scale)))g.DrawPath(pen,p);
+   g.Restore(state);
+   using(var edge=new LinearGradientBrush(rect,Color.White,Color.Transparent,58f)){
+    int a=control?178:113;
+    edge.InterpolationColors=new ColorBlend{Positions=new[]{0f,.27f,.56f,.86f,1f},Colors=new[]{Color.FromArgb(a,Color.White),Color.FromArgb(dark?45:88,Color.White),Color.FromArgb(14,fg),Color.FromArgb(a/2,Color.White),Color.FromArgb(a,Color.White)}};
+    using(var pen=new Pen(edge,Math.Max(1f,scale)))g.DrawPath(pen,p);
+   }
+   if(lit)using(var path=new GraphicsPath()){
+    path.AddEllipse(Box(px-82,py-70,164,140));
+    using(var b=new PathGradientBrush(path)){
+     b.CenterColor=Color.FromArgb((int)(244*glint),Color.White);b.SurroundColors=new[]{Color.FromArgb(0,Color.White)};
+     using(var pen=new Pen(b,1.65f*scale))g.DrawPath(pen,p);
+    }
+   }
   }
  }
  void Canvas(Graphics g){
-  var r=Box(0,0,448,664);
-  using(var b=new LinearGradientBrush(r,Mix(bg,fg,dark?7:3),bg,68f))g.FillRectangle(b,r);
-  using(var p=Lens(0,0,448,664,23))
-  using(var line=new Pen(Color.FromArgb(dark?62:32,fg)))g.DrawPath(line,p);
+  lift=0;
+  if(SystemInformation.HighContrast){g.Clear(bg);return;}
+  PrepareGlass();g.DrawImage(sky,Box(0,0,448,664));
+  using(var p=Lens(0,0,448,664,26))
+  using(var line=new Pen(Color.FromArgb(dark?80:150,Color.White)))g.DrawPath(line,p);
+ }
+ void FollowLight(){
+  if(panel==null||!panel.Visible){optics.Stop();return;}
+  bool inside=hover.X>=0&&hover.Y>=0;
+  float goal=inside?1:0;
+  if(inside){
+   if(glint<.01){glintX=hover.X;glintY=hover.Y;}
+   glintX+=(hover.X-glintX)*.38f;glintY+=(hover.Y-glintY)*.38f;
+  }
+  glint+=(goal-glint)*.3f;
+  if(Math.Abs(glint-goal)<.012&&(!inside||Math.Abs(glintX-hover.X)+Math.Abs(glintY-hover.Y)<.65)){
+   glint=goal;glintX=hover.X;glintY=hover.Y;optics.Stop();
+  }
+  DrawPanel();
  }
  void Compass(Graphics g,int x,int y,int size){
   Glass(g,card,x,y,size,size,size/2,true);
@@ -484,9 +570,11 @@ partial class Vakit:Form {
   g.Restore(st);
  }
  void Indicator(Graphics g,int i,int x,int y){
-  Fill(g,soft,x,y,30,30,15);
+  Color icon=ColorTranslator.FromHtml((dark?"#FFDB88 #88D7FF #61E4C7 #FFD486 #FFA798 #A8C5FF #8EE5A1 #CDD5FF":"#925300 #0165AF #006F61 #865000 #AB4336 #3155A8 #1D733F #5542A6").Split(' ')[i]);
+  if(SystemInformation.HighContrast)icon=fg;
+  Fill(g,Color.FromArgb(30,icon),x,y,30,30,11);
   var st=g.Save();g.TranslateTransform(D(x+15),D(y+15));g.ScaleTransform(scale,scale);
-  using(var p=new Pen(i==active?accent:fg,1.55f)){
+  using(var p=new Pen(icon,1.55f)){
    p.StartCap=p.EndCap=LineCap.Round;p.LineJoin=LineJoin.Round;
    switch(i){
     case 0:g.DrawArc(p,-8,-8,16,16,13,244);g.DrawBezier(p,-2,-8,-5,0,1,5,8,2);break;
@@ -503,26 +591,26 @@ partial class Vakit:Form {
  Point pressed=new Point(-1,-1);
  void ButtonAt(Graphics g,string label,int x,int y,int w,int h,Action op,bool primary=false,bool sel=false){
   bool hot=Over(x,y,w,h)&&op!=null;
-  bool down=hot&&new Rectangle(x,y,w,h).Contains(pressed);
+  bool down=hot&&new Rectangle(x,y-lift,w,h).Contains(pressed);
   Color body=primary?accent:sel?tint:soft;
   if(hot)body=Mix(body,down?bg:fg,down?16:6);
   int inset=down?1:0;
   Glass(g,op==null?card:body,x+inset,y+inset,w-2*inset,h-2*inset,h/2,true,hot);
-  Txt(g,label,x+2,y+inset,w-4,h,op==null?muted:primary?bg:sel?accent:fg,w<41?16:12,true,true);
+  Txt(g,label,x+2,y+inset,w-4,h,op==null?muted:primary?bg:sel?accent:fg,w<41?16:13,primary||sel,true);
   Target(g,x,y,w,h,label,op);
  }
  void Toggle(Graphics g,int x,int y,bool on){
-  Glass(g,on?accent:Mix(card,fg,20),x-3,y-1,40,23,12,true,Over(x-3,y-1,40,23));
-  int left=x+(on?16:0);
-  Fill(g,Color.FromArgb(45,Color.Black),left,y+3,17,17,9);
-  Fill(g,on?bg:fg,left,y+2,17,17,9);
+  Glass(g,on?Color.FromArgb(15,174,106):Mix(card,fg,21),x-5,y-2,44,25,13,true,Over(x-5,y-2,44,25));
+  int left=x+(on?16:-3);
+  Fill(g,Color.FromArgb(45,Color.Black),left,y+2,21,21,11);
+  Fill(g,Color.White,left,y,21,21,11);
  }
 
  void Row(Graphics g,int y,string label,string detail,bool on,Action op){
   Glass(g,Over(20,y,408,53)?soft:card,20,y,408,53,16);
   Txt(g,label,34,y+4,336,22,fg,13,true);Txt(g,detail,34,y+25,336,20,muted,11);
   Toggle(g,378,y+16,on);Target(g,20,y,408,53,label,op);}
- void Rule(Graphics g,int y){Fill(g,soft,33,y,382,1,1);}
+ void Rule(Graphics g,int y){Fill(g,Color.FromArgb(24,fg),73,y,338,1,1);}
  bool docked;
  Point freePosition;
  // The strip follows the reserved taskbar edge, keeping the user's horizontal anchor.
@@ -583,39 +671,77 @@ partial class Vakit:Form {
   log.Add("Taskbar edges / secondary screen / restore / focus and menu guards OK");
  }
 
+ void Navigation(Graphics g){
+  Glass(g,card,20,601,408,54,27);
+  string[] symbols={"\uE80F","\uE8A9","\uE790","\uE713","\uE896"};
+  for(int i=0;i<5;i++){
+   int n=i,x=24+80*i;bool selected=i==page;
+   bool hot=Over(x,605,80,46);
+   if(selected||hot)Glass(g,selected?tint:soft,x,605,80,46,23,true,hot);
+   Color ink=selected?accent:fg;
+   using(var f=new Font("Segoe MDL2 Assets",D(17),FontStyle.Regular,GraphicsUnit.Pixel))
+   using(var b=new SolidBrush(ink))
+   using(var format=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
+    g.DrawString(symbols[i],f,b,Box(x,609,80,20),format);
+   Txt(g,tabs[i],x,629,80,19,ink,11,selected,true);
+   if(i==4&&upgrade!=null)Fill(g,accent,x+53,611,6,6,3);
+   Target(g,x,605,80,46,tabs[i],()=>SetPage(n));
+  }
+ }
  void PanelPaint(Graphics g){
-  zones.Clear();g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-  Canvas(g);Compass(g,20,14,42);
-  Txt(g,"P U S U L A",74,11,155,27,fg,16,true);
-  Txt(g,inTray?"Tepside  ·  "+PlaceLabel():PlaceLabel(),74,35,171,20,muted,12);
-
-  ButtonAt(g,"Konum",252,19,83,31,Choose);
-  ButtonAt(g,inTray?"↑":"−",344,19,36,31,inTray?(Action)ShowWidget:ToTray);
-  ButtonAt(g,"×",394,19,34,31,()=>{if(panel!=null)panel.Close();});
-  Glass(g,card,20,67,408,43,22);
-  for(int k=0;k<5;k++){int i=k,x=24+80*i;
-   if(page==i||Over(x,71,80,35))Glass(g,page==i?tint:soft,x,71,80,35,18,true,Over(x,71,80,35));
-   Txt(g,i==4&&upgrade!=null?"Sürüm •":tabs[i],x,71,80,35,page==i?accent:muted,13,true,true);
-   Target(g,x,71,80,35,tabs[i],()=>SetPage(i));}
+  zones.Clear();g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+  Canvas(g);Compass(g,20,12,40);
+  Txt(g,"Pusula",71,7,167,28,fg,21,true);
+  Txt(g,inTray?"Tepside  ·  "+PlaceLabel():PlaceLabel(),72,33,178,20,muted,12);
+  ButtonAt(g,"Konum",252,15,83,34,Choose);
+  ButtonAt(g,inTray?"↑":"−",346,15,34,34,inTray?(Action)ShowWidget:ToTray);
+  ButtonAt(g,"×",394,15,34,34,()=>{if(panel!=null)panel.Close();});
+  var st=g.Save();lift=54;g.TranslateTransform(0,-D(lift));
   if(page==0)Summary(g);else if(page==1)Cards(g);else if(page==2)Appearance(g);else if(page==3)Options(g);else Updates(g);
-  Rule(g,604);
-  ButtonAt(g,"Bizi değerlendir",20,617,148,32,Review,false,true);
-  if(page==0){ButtonAt(g,"Kaynaklar",178,617,104,32,Sources);ButtonAt(g,"Şimdi yenile",292,617,136,32,RefreshNow,true);}
-  else{Txt(g,VersionTag(CurrentBuild),180,617,85,32,muted,12,false,true);
-   ButtonAt(g,"Bitti",292,617,136,32,()=>{if(panel!=null)panel.Close();},true);}
+  ButtonAt(g,"Değerlendir",20,607,126,34,Review);
+  if(page==0){ButtonAt(g,"Kaynaklar",154,607,113,34,Sources);ButtonAt(g,"Yenile",275,607,153,34,RefreshNow,true);}
+  else{Txt(g,VersionTag(CurrentBuild),150,607,131,34,muted,12,false,true);
+   ButtonAt(g,"Bitti",292,607,136,34,()=>{if(panel!=null)panel.Close();},true);}
+  g.Restore(st);lift=0;Navigation(g);
+ }
+ void Horizon(Graphics g){
+  if(SystemInformation.HighContrast)return;
+  var st=g.Save();using(var clip=Lens(21,125,406,124,22))g.SetClip(clip,CombineMode.Intersect);
+  g.TranslateTransform(D(20),D(124));g.ScaleTransform(scale,scale);
+  using(var sunset=new LinearGradientBrush(new Rectangle(0,0,408,125),Color.FromArgb(0,card),Color.FromArgb(176,dark?Color.FromArgb(83,144,181):Color.FromArgb(137,203,237)),0f))
+   g.FillRectangle(sunset,0,0,408,125);
+  Glow(g,new Rectangle(215,-26,250,159),Color.FromArgb(210,255,194,139));
+  using(var disk=new SolidBrush(Color.FromArgb(248,255,246,220)))g.FillEllipse(disk,323,32,34,34);
+  for(int k=0;k<3;k++)using(var m=new GraphicsPath()){
+   int y=58+k*13;
+   m.AddBezier(132,y+27,225,y+22,236,y-18+k*11,281,y-5);
+   m.AddBezier(281,y-5,338,y+15,358,y-32+k*4,412,y-25);
+   m.AddLine(412,y-25,412,128);m.AddLine(412,128,132,128);m.CloseFigure();
+   using(var shade=new LinearGradientBrush(new Rectangle(130,0,286,130),Color.FromArgb(0,card),Color.FromArgb(180+k*32,dark?Color.FromArgb(20,51,81):Color.FromArgb(115,162,186)),0f))g.FillPath(shade,m);
+  }
+  using(var fog=new LinearGradientBrush(new Rectangle(0,44,408,85),Color.FromArgb(0,card),Color.FromArgb(244,card),90f))g.FillRectangle(fog,0,45,408,82);
+  g.Restore(st);
+ }
+ void RightText(Graphics g,string label,int x,int y,int w,int h,Color ink,int size,bool bold){
+  using(var f=new Font("Segoe UI Semibold",D(size),FontStyle.Regular,GraphicsUnit.Pixel))
+  using(var b=new SolidBrush(ink))
+  using(var fmt=new StringFormat{Alignment=StringAlignment.Far,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap,Trimming=StringTrimming.EllipsisCharacter})
+   g.DrawString(label,f,b,Box(x,y,w,h),fmt);
  }
  void Summary(Graphics g){
   bool local=LocalCards()&&place==null;
   bool prayer=place!=null&&seconds[0]>0;
   Glass(g,Mix(card,accent,6),20,124,408,126,19);
   if(prayer){
-  Txt(g,seconds[0]>0?"SIRADAKİ VAKİT":"NAMAZ VAKTİ",35,133,164,19,accent,11,true);
-  Txt(g,Now.ToString("d MMMM dddd",tr),220,133,190,19,muted,12,false,true);
-  Txt(g,seconds[0]==0?"Kart kapalı":values[0]??"Bekleniyor",35,153,378,31,fg,21,true);
-  Txt(g,seconds[0]==0?"Kartlar sekmesinden açabilirsin.":Status(0),35,184,375,17,muted,11);
+  Horizon(g);
+  string[] parts=(values[0]??"Bekleniyor").Split(new[]{"   "},StringSplitOptions.None);
+  Txt(g,"Sıradaki vakit   ·   "+Now.ToString("d MMMM dddd",tr),36,130,299,22,muted,12);
+  Txt(g,parts[0],35,149,169,35,fg,25,true);
+  if(parts.Length>1)Txt(g,parts[1],196,154,141,29,fg,14,true);
+  Txt(g,Status(0),36,182,270,18,muted,11);
   if(seconds[0]>0&&days.ContainsKey(Now.Date))for(int i=0;i<6;i++){
    bool next=values[0]!=null&&values[0].StartsWith(names[i]+" ");
-   int x=30+65*i;if(next)Fill(g,tint,x,204,62,40,7);
+   int x=30+65*i;if(next)Glass(g,tint,x,203,62,41,15,true);
    Txt(g,names[i],x,205,62,17,next?accent:muted,11,false,true);
    Txt(g,days[Now.Date][i],x,221,62,22,next?accent:fg,13,true,true);}
   }else{
@@ -635,8 +761,8 @@ partial class Vakit:Form {
   for(int k=1;k<8;k++){int i=k,y=260+(i-1)*48;
    if(i>1)Rule(g,y);if(active==i)Fill(g,tint,22,y+1,404,46);else if(Over(22,y+1,404,46))Fill(g,soft,22,y+1,404,46);
    Indicator(g,i,33,y+9);
-   Txt(g,titles[i],74,y+4,118,22,fg,13,true);
-   Txt(g,seconds[i]==0?"Kapalı":Missing(i)?"Konum seç  ›":values[i]??"—",199,y+4,218,22,active==i?accent:fg,13,true);
+   Txt(g,titles[i],74,y+4,118,22,fg,14,true);
+   RightText(g,seconds[i]==0?"Kapalı":Missing(i)?"Konum seç  ›":values[i]??"—",195,y+4,216,25,active==i?accent:fg,14,true);
    Txt(g,seconds[i]==0?"Kartlar sekmesinden açabilirsin.":Missing(i)?"İl ve ilçe seçilene kadar beklemede":Status(i),74,y+24,337,19,muted,11);
    Target(g,22,y+1,404,46,titles[i],()=>{if(seconds[i]>0&&Missing(i)){Choose();return;}if(Ready(i)){overridePriority=true;SelectCard(i,1,Now);Invalidate();}else SetPage(1);});}
  }
@@ -700,7 +826,7 @@ partial class Vakit:Form {
   Txt(g,name,34,y+5,273,23,fg,13,true);Txt(g,value,337,y+5,80,23,accent,13,true,true);
   int w=(int)Math.Round(370*t);
   Fill(g,soft,39,y+39,370,5,3);if(w>0)Fill(g,accent,39,y+39,w,5,3);
-  Glass(g,accent,30+w,y+32,19,19,10,true);
+  Glass(g,Color.White,25+w,y+32,29,19,10,true);
   Target(g,27,y+26,394,32,name,()=>{if(kind==1)speed=speed>=700?150:speed+10;else alpha=alpha>=100?40:alpha+1;});}
  void SetSlider(int x){
   double t=Math.Max(0,Math.Min(1,(x-39)/370.0));
@@ -729,25 +855,26 @@ partial class Vakit:Form {
  void Open(bool options){
   if(panel!=null){if(options&&page!=1)SetPage(1);else panel.Close();return;}
   SetPage(options?1:0);hover=new Point(-1,-1);
-  panel=new Sheet{Text="PUSULA 1.7.3",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=true,Icon=this.Icon,TopMost=true,BackColor=bg,KeyPreview=true};
+  panel=new Sheet{Text="PUSULA 1.8.0",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,Icon=this.Icon,TopMost=true,BackColor=bg,KeyPreview=true};
   panel.ClientSize=new Size(D(448),D(664));PlacePanel();
   using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
-   int w=panel.Width,h=panel.Height,r=D(46);
+   int w=panel.Width,h=panel.Height,r=D(52);
    path.AddArc(0,0,r,r,180,90);path.AddArc(w-r,0,r,r,270,90);path.AddArc(w-r,h-r,r,r,0,90);path.AddArc(0,h-r,r,r,90,90);path.CloseFigure();panel.Region=new Region(path);}
   panel.Paint+=(o,e)=>PanelPaint(e.Graphics);
   panel.MouseDown+=(o,e)=>{
    if(e.Button!=MouseButtons.Left)return;
    pressed=new Point((int)(e.X/scale),(int)(e.Y/scale));DrawPanel();
    if(page!=2)return;
-   int y=(int)(e.Y/scale),x=(int)(e.X/scale);
+   int y=(int)(e.Y/scale)+54,x=(int)(e.X/scale);
    if(x<25||x>425)return;
    slider=y>=330&&y<360?1:y>=394&&y<425?2:0;
    if(slider!=0){panel.Capture=true;SetSlider(x);}};
   panel.MouseMove+=(o,e)=>{
    hover=new Point((int)(e.X/scale),(int)(e.Y/scale));
+   if(!SystemInformation.HighContrast)optics.Start();
    if(slider>0)SetSlider(hover.X);
    panel.Cursor=zones.Any(z=>z.Rect.Contains(hover))?Cursors.Hand:Cursors.Default;DrawPanel();};
-  panel.MouseLeave+=(o,e)=>{hover=new Point(-1,-1);DrawPanel();};
+  panel.MouseLeave+=(o,e)=>{hover=new Point(-1,-1);optics.Start();DrawPanel();};
   panel.MouseUp+=(o,e)=>{
    if(e.Button!=MouseButtons.Left)return;
    Point start=pressed;pressed=new Point(-1,-1);DrawPanel();
@@ -763,8 +890,8 @@ partial class Vakit:Form {
   Form sheet=panel;
   sheet.Deactivate+=(o,e)=>CheckLater(sheet);
   sheet.Resize+=(o,e)=>{if(sheet.WindowState==FormWindowState.Minimized)CheckLater(sheet);};
-  sheet.FormClosed+=(o,e)=>{previewTimer.Stop();preview.Reset();slider=0;pressed=new Point(-1,-1);panel=null;Save();};
-  sheet.Show();sheet.Activate();}
+  sheet.FormClosed+=(o,e)=>{optics.Stop();glint=0;ReleaseGlass();previewTimer.Stop();preview.Reset();slider=0;pressed=new Point(-1,-1);panel=null;Save();};
+  sheet.Show(this);sheet.Activate();}
 
  void Home(){docked=false;var s=Screen.PrimaryScreen;int h=s.Bounds.Bottom-s.WorkingArea.Bottom;
  Location=new Point(s.Bounds.Left+Math.Min(190,s.Bounds.Width/7),h>=Height?s.WorkingArea.Bottom+(h-Height)/2:s.WorkingArea.Bottom-Height-4);}
@@ -835,10 +962,11 @@ partial class Vakit:Form {
  if(inTray)Opacity=0;
  progress.Interval=20;progress.Tick+=(o,e)=>Frame();
  Theme();Palette(bg);anim.Interval=16;anim.Tick+=(o,e)=>{if(sw.ElapsedMilliseconds>=speed)EndMotion();Invalidate();};
- previewTimer.Interval=16;previewTimer.Tick+=(o,e)=>{if(preview.ElapsedMilliseconds>=speed){previewTimer.Stop();preview.Reset();}if(panel!=null)panel.Invalidate(Box(20,122,408,92));};
+ optics.Interval=16;optics.Tick+=(o,e)=>FollowLight();
+ previewTimer.Interval=16;previewTimer.Tick+=(o,e)=>{if(preview.ElapsedMilliseconds>=speed){previewTimer.Stop();preview.Reset();}if(panel!=null)panel.Invalidate(Box(20,68,408,92));};
   if(!test){
  Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application;
- var tray=new NotifyIcon{Text="PUSULA 1.7.3 • Türkiye",Icon=this.Icon,Visible=true};
+ var tray=new NotifyIcon{Text="PUSULA 1.8.0 • Türkiye",Icon=this.Icon,Visible=true};
  var ctx=new ContextMenuStrip();
  var visibility=ctx.Items.Add("Tepsiye gizle",null,(o,e)=>{if(inTray)ShowWidget();else ToTray();});
  ctx.Items.Add("Şimdi yenile",null,(o,e)=>{if(inTray)ShowWidget();RefreshNow();});
@@ -866,7 +994,7 @@ partial class Vakit:Form {
  ctx.Items.Add("Bizi değerlendir",null,(o,e)=>Review());
  ctx.Items.Add(new ToolStripSeparator());ctx.Items.Add("Tamamen çık",null,(o,e)=>ExitApp());
  tray.ContextMenuStrip=ctx;tray.MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left)TrayClick();};
- FormClosed+=(o,e)=>{if(panel!=null)panel.Close();timer.Stop();EndMotion();progress.Stop();previewTimer.Stop();tray.Visible=false;tray.Dispose();ctx.Dispose();};}
+ FormClosed+=(o,e)=>{if(panel!=null)panel.Close();timer.Stop();EndMotion();progress.Stop();optics.Dispose();ReleaseGlass();previewTimer.Stop();tray.Visible=false;tray.Dispose();ctx.Dispose();};}
  Cursor=Cursors.Hand;
  MouseDown+=(o,e)=>{origin=Cursor.Position;initial=Location;drag=!docked&&!locked&&e.Button==MouseButtons.Left;if(drag)Capture=true;};
  MouseMove+=(o,e)=>{if(drag&&Math.Abs(Cursor.Position.X-origin.X)+Math.Abs(Cursor.Position.Y-origin.Y)>3)MoveBox(new Point(initial.X+Cursor.Position.X-origin.X,initial.Y+Cursor.Position.Y-origin.Y));};
@@ -969,8 +1097,8 @@ partial class Vakit:Form {
   if(choosing)return;
   choosing=true;requestNo++;locating=false;
   if(panel!=null)panel.Close();
-  using(var f=new Form()){
-   f.Text="PUSULA 1.7.3  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
+  using(var f=new Form()){f.ShowInTaskbar=false;
+   f.Text="PUSULA 1.8.0  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
    f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;f.MinimizeBox=false;
    f.Font=new Font("Segoe UI",10);f.BackColor=bg;f.ForeColor=fg;f.ClientSize=new Size(D(456),D(428));
    var title=new Label{Text="İl ve ilçe seçimi",Bounds=Box(22,19,405,34),Font=new Font("Segoe UI",14,FontStyle.Bold),ForeColor=accent};
@@ -1040,7 +1168,7 @@ partial class Vakit:Form {
    g.Clear(bg);PanelPaint(g);
    foreach(var z in zones)if(!new Rectangle(0,0,448,664).Contains(z.Rect))throw new Exception("outside "+z.Name);
    if(name!=null)bmp.Save(name+".png");}}
- void Press(int index,int x,int y){RenderPage(index,null);if(!zones.Any(z=>z.Rect.Contains(x,y)))throw new Exception("button "+index+"/"+x+"/"+y);ClickPanel(x,y);}
+ void Press(int index,int x,int y){y-=54;RenderPage(index,null);if(!zones.Any(z=>z.Rect.Contains(x,y)))throw new Exception("button "+index+"/"+x+"/"+y);ClickPanel(x,y);}
  void ExperienceTests(){
   var state=Snapshot();auto=false;urgent=false;active=0;alpha=100;AllCards(false);SetCard(0,true);Tick();
   if(Bar()||active!=0)throw new Exception("solo");
@@ -1090,7 +1218,11 @@ partial class Vakit:Form {
  if(!values[4].Contains("34,50")||!values[3].Contains("1.234,56")||!values[1].Contains("Karlı"))throw new Exception("feed");
  scale=1;mode=1;Theme();SystemInfo();System.Threading.Thread.Sleep(220);Tick();
  log.AddRange(values);if(values[5]==null)throw new Exception("CPU");
- Palette(bg);RenderPage(0,"test-panel");RenderPage(1,"test-settings");RenderPage(2,"test-appearance");RenderPage(3,"test-options");
+ Palette(bg);RenderPage(0,"test-panel");
+ hover=new Point(310,568);glint=1;glintX=310;glintY=568;RenderPage(0,"test-reflection");
+ hover=new Point(-1,-1);glint=0;
+ for(int tab=0;tab<5;tab++){ClickPanel(64+80*tab,628);if(page!=tab)throw new Exception("navigation");RenderPage(page,null);}
+ RenderPage(1,"test-settings");RenderPage(2,"test-appearance");RenderPage(3,"test-options");
  mode=2;Theme();RenderPage(2,"test-light");mode=1;Theme();ExperienceTests();
  log.Add("5 effects / 70 frames / single card / wheel / opacity / persistence OK");
  Press(1,334,215);if(seconds[0]!=13)throw new Exception("settings");
@@ -1140,4 +1272,4 @@ partial class Vakit:Form {
   if(args.Length==2&&(args[0]=="--updated"||args[0]=="--restored")&&ValidId(args[1]))
    app.Shown+=(sender,e)=>{ConfirmStart(args[1]);app.updateInfo=args[0]=="--updated"?"Güncelleme tamamlandı":"Önceki sürüme dönüldü";app.UpdatePage();};
   Application.Run(app);}
- }else try{WakeExisting();}catch{MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.7.3");}}}}
+ }else try{WakeExisting();}catch{MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.8.0");}}}}
