@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Sürüm etiketi (örn. v1.7.1). Yalnızca test için boş bırakın."
+        description: "Sürüm etiketi (örn. v1.7.2). Yalnızca test için boş bırakın."
         type: string
         required: false
   push:
-    branches: [main]
+    branches: [main, panel-170]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -171,7 +171,7 @@ jobs:
             test-update.png
             KURULUM.txt
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'PUSULA v1.7.1 Windows sürümünü yayımla')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'PUSULA v1.7.2 Windows sürümünü yayımla')
     needs: build
     runs-on: windows-latest
     permissions:
@@ -183,7 +183,7 @@ jobs:
       - name: Publish tested build
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.version || (github.ref == 'refs/heads/main' && 'v1.7.1') || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.version || (github.ref == 'refs/heads/main' && 'v1.7.2') || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid version' }
