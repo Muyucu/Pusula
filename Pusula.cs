@@ -130,7 +130,7 @@ class Vakit:Form {
  JavaScriptSerializer json=new JavaScriptSerializer();
  static string Clean(string s){return Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(s,"<[^>]*>"," ")) ,@"\s+"," ").Trim();}
  static string Get(string address){
- var req=(HttpWebRequest)WebRequest.Create(address);req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pusula/1.4";req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+ var req=(HttpWebRequest)WebRequest.Create(address);req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pusula/1.4";req.AutomaticDecompression=DecompressionMethods.GZip;
  using(var res=req.GetResponse())using(var sr=new StreamReader(res.GetResponseStream()))return sr.ReadToEnd();}
  static string Price(object v){
  string str=Convert.ToString(v,CultureInfo.InvariantCulture);
@@ -580,11 +580,11 @@ class Vakit:Form {
  void Probe(){
   simulation=false;
   var results=new List<string>();
-  foreach(var k in new[]{"konya-karatay","istanbul-kadikoy"}){
+  foreach(var k in new[]{"konya-karatay","istanbul-kadikoy","izmir-konak","bolu-merkez"}){
    SwitchPlace(places.Single(p=>p.key==k));
    foreach(var i in new[]{0,1,3}){
-    try{string html=Get(links[i]);string raw=Extract(i,html);Apply(i,raw);results.Add(k+" feed "+i+" OK");}
-    catch(Exception ex){results.Add(k+" feed "+i+" unavailable "+ex.GetType().Name);}
+    try{string html=Get(links[i]);string raw=Extract(i,html);Apply(i,raw);results.Add(k+" feed "+i+" OK "+(i==0?days.Count+" days":""));}
+    catch(Exception ex){results.Add(k+" feed "+i+" unavailable "+ex.GetType().Name+" "+ex.Message);}
    }
   }
   File.WriteAllLines("probe.txt",results);}
