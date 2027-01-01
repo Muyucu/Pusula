@@ -1,9 +1,9 @@
 ## Kurulum
 
-1. Pusula-Windows.zip dosyasını indirin.
-2. Eski sürüm açıksa Windows bildirim alanındaki Pusula simgesine sağ tıklayın ve Çıkış’ı seçin.
-3. ZIP dosyasına sağ tıklayıp Tümünü ayıkla’yı seçin. Yazma izniniz olan kalıcı bir klasör kullanın.
-4. Ayıklanan klasörde Pusula.exe dosyasını çalıştırın.
-5. İlk açılışta otomatik konumu kullanın veya il ve ilçenizi seçip Uygula’ya tıklayın.
+PUSULA v1.6.0 veya daha yenisi yüklüyse **Sürüm → Şimdi kontrol et → Yükle** yolunu kullanın.
 
-6. Sonraki güncellemeler için Pusula.exe adını koruyun. Yeni sürüm hazır olduğunda Sürüm sekmesindeki Yükle düğmesine basın.
+1. İlk kurulum için Pusula-Windows.zip dosyasını indirin.
+2. ZIP’e sağ tıklayıp Tümünü ayıkla’yı seçin. Yazma izniniz olan kalıcı bir klasör kullanın.
+3. Pusula.exe dosyasını çalıştırın. Güncellemeler için dosyanın adını değiştirmeyin.
+
+Konum isteğe bağlıdır. Namaz, hava durumu ve akaryakıt için panelde Konum’a tıklayın.
