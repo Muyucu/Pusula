@@ -14,7 +14,7 @@ using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
-[assembly: System.Reflection.AssemblyVersion("1.7.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.3.0")]
 [assembly: System.Reflection.AssemblyProduct("PUSULA")]
 partial class Vakit:Form {
  const string seed=@"2027-01-01 06:32 07:59 12:58 15:27 17:48 19:10
@@ -729,7 +729,7 @@ partial class Vakit:Form {
  void Open(bool options){
   if(panel!=null){if(options&&page!=1)SetPage(1);else panel.Close();return;}
   SetPage(options?1:0);hover=new Point(-1,-1);
-  panel=new Sheet{Text="PUSULA 1.7.2",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=true,Icon=this.Icon,TopMost=true,BackColor=bg,KeyPreview=true};
+  panel=new Sheet{Text="PUSULA 1.7.3",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=true,Icon=this.Icon,TopMost=true,BackColor=bg,KeyPreview=true};
   panel.ClientSize=new Size(D(448),D(664));PlacePanel();
   using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
    int w=panel.Width,h=panel.Height,r=D(46);
@@ -838,7 +838,7 @@ partial class Vakit:Form {
  previewTimer.Interval=16;previewTimer.Tick+=(o,e)=>{if(preview.ElapsedMilliseconds>=speed){previewTimer.Stop();preview.Reset();}if(panel!=null)panel.Invalidate(Box(20,122,408,92));};
   if(!test){
  Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application;
- var tray=new NotifyIcon{Text="PUSULA 1.7.2 • Türkiye",Icon=this.Icon,Visible=true};
+ var tray=new NotifyIcon{Text="PUSULA 1.7.3 • Türkiye",Icon=this.Icon,Visible=true};
  var ctx=new ContextMenuStrip();
  var visibility=ctx.Items.Add("Tepsiye gizle",null,(o,e)=>{if(inTray)ShowWidget();else ToTray();});
  ctx.Items.Add("Şimdi yenile",null,(o,e)=>{if(inTray)ShowWidget();RefreshNow();});
@@ -970,7 +970,7 @@ partial class Vakit:Form {
   choosing=true;requestNo++;locating=false;
   if(panel!=null)panel.Close();
   using(var f=new Form()){
-   f.Text="PUSULA 1.7.2  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
+   f.Text="PUSULA 1.7.3  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
    f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;f.MinimizeBox=false;
    f.Font=new Font("Segoe UI",10);f.BackColor=bg;f.ForeColor=fg;f.ClientSize=new Size(D(456),D(428));
    var title=new Label{Text="İl ve ilçe seçimi",Bounds=Box(22,19,405,34),Font=new Font("Segoe UI",14,FontStyle.Bold),ForeColor=accent};
@@ -1140,4 +1140,4 @@ partial class Vakit:Form {
   if(args.Length==2&&(args[0]=="--updated"||args[0]=="--restored")&&ValidId(args[1]))
    app.Shown+=(sender,e)=>{ConfirmStart(args[1]);app.updateInfo=args[0]=="--updated"?"Güncelleme tamamlandı":"Önceki sürüme dönüldü";app.UpdatePage();};
   Application.Run(app);}
- }else try{WakeExisting();}catch{MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.7.2");}}}}
+ }else try{WakeExisting();}catch{MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.7.3");}}}}
