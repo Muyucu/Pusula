@@ -132,7 +132,7 @@ partial class Vakit {
  }
  void Updates(Graphics g){
   Txt(g,"Güncellemeler",20,118,390,35,fg,18,true);
-  Fill(g,card,20,163,408,168,14);
+  Glass(g,card,20,163,408,168,18);
   Txt(g,"YÜKLÜ SÜRÜM",36,176,350,20,accent,11,true);
   Txt(g,"PUSULA  "+VersionTag(CurrentBuild),36,198,370,32,fg,21,true);
   Txt(g,updateInfo,36,235,375,26,muted,12);
@@ -143,7 +143,9 @@ partial class Vakit {
   Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,460,408,24,muted,13);
   Txt(g,"Dosya doğrulanır ve PUSULA yeniden başlar.",20,485,408,24,muted,13);
   Txt(g,"Kartların, konumun ve görünüm ayarların korunur.",20,510,408,24,muted,13);
-  Txt(g,"Designed by Mücahit",236,555,190,35,muted,12,false,true);
+  Txt(g,"T A S A R I M   /   P U S U L A",241,550,186,18,muted,10,false,true);
+  using(var signature=new Font("Georgia",D(17),FontStyle.Italic,GraphicsUnit.Pixel))
+   TextRenderer.DrawText(g,"Mücahit",signature,Box(241,566,186,26),fg,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding);
   ButtonAt(g,"GitHub’da sürümleri gör",20,555,211,35,()=>{try{Process.Start(Releases);}catch{}});
  }
  async void CheckRelease(bool manual){
@@ -157,7 +159,16 @@ partial class Vakit {
    updateInfo=next==null?"Güncelsin  ·  "+Now.ToString("dd MMM HH:mm",tr):VersionTag(next.build)+" güncellemesi hazır";
    if(changed&&!manual&&checkAutomatically&&notice!=null)
     notice.ShowBalloonTip(8000,"PUSULA "+VersionTag(next.build),"Yeni sürüm hazır. Güncelleme panelini açmak için tıkla.",ToolTipIcon.Info);
-  }catch{checkAt=DateTime.UtcNow.AddHours(1);updateInfo="Kontrol edilemedi. Bağlantını kontrol edip tekrar dene.";}
+  }catch(Exception failure){
+   checkAt=DateTime.UtcNow.AddHours(1);
+   var web=failure as WebException;
+   var response=web==null?null:web.Response as HttpWebResponse;
+   if(response!=null){
+    using(response)updateInfo=(int)response.StatusCode==429|| (int)response.StatusCode==403?"GitHub erişimi sınırladı. Bir saat sonra tekrar dene.":"GitHub yanıtı alınamadı (HTTP "+(int)response.StatusCode+").";
+   }else if(web==null)updateInfo="GitHub sürüm bilgisi doğrulanamadı.";
+   else if(web.Status==WebExceptionStatus.Timeout)updateInfo="GitHub zamanında yanıt vermedi. Tekrar dene.";
+   else if(web.Status==WebExceptionStatus.TrustFailure||web.Status==WebExceptionStatus.SecureChannelFailure)updateInfo="GitHub ile güvenli bağlantı kurulamadı.";
+   else updateInfo="GitHub’a ulaşılamadı. Bağlantını kontrol et.";}
   finally{checking=false;if(!IsDisposed)DrawPanel();}
  }
  async void Install(){
