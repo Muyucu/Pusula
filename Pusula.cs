@@ -13,7 +13,7 @@ using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.1.0")]
 [assembly: System.Reflection.AssemblyProduct("PUSULA")]
 partial class Vakit:Form {
  const string seed=@"2027-01-01 06:32 07:59 12:58 15:27 17:48 19:10
@@ -195,14 +195,40 @@ partial class Vakit:Form {
  int pc=(int)Math.Round(bat.BatteryLifePercent*100);bool plugged=bat.PowerLineStatus==PowerLineStatus.Online;
  low=pc<=15&&!plugged;values[6]="%"+pc+(plugged?"   Prize bağlı":low?"   Düşük pil":"   Pilde");}}
  bool Stale(int i){int f=src[i];if(f==2&&data[2]!=null){DateTime quote;var fields=data[2].Split('|');if(fields.Length>2&&DateTime.TryParse(fields[2],tr,DateTimeStyles.None,out quote)&&(Now-quote).TotalHours>2)return true;}return f>=0&&(failed[f]||Now>=due[f]||f==3&&data[3]!=null&&!data[3].EndsWith(Now.ToString("dd.MM.yyyy",tr)));}
- bool Ready(int i){return seconds[i]>0&&values[i]!=null;}
+ bool NeedsLocation(int i){return i==0||i==1||i==4;}
+ bool LocalCards(){return seconds[0]+seconds[1]+seconds[4]>0;}
+ bool Missing(int i){return place==null&&NeedsLocation(i);}
+ bool Ready(int i){return seconds[i]>0&&!Missing(i)&&values[i]!=null;}
+ bool inTray,quitting;
+ void ToTray(){
+  drag=false;Capture=false;if(panel!=null)panel.Close();
+  inTray=true;EndMotion();progress.Stop();Opacity=0;Save();
+  if(notice!=null)notice.Text="PUSULA  •  Göstermek için tıkla";
+ }
+ void ShowWidget(){
+  inTray=false;Location=Fit(Location);Save();Tick();
+  if(!testing&&seconds.All(x=>x==0)&&panel==null)Open(true);
+ }
+ void TrayClick(){
+  if(inTray){ShowWidget();return;}
+  if(panel!=null){panel.Activate();return;}
+  Open(seconds.All(x=>x==0));
+ }
+ void ExitApp(){quitting=true;Close();}
+ protected override void OnFormClosing(FormClosingEventArgs e){
+  if(e.CloseReason==CloseReason.UserClosing&&started&&!quitting&&!testing){
+   e.Cancel=true;ToTray();
+  }
+  base.OnFormClosing(e);
+ }
  void Tick(){
  if(!testing&&checkAutomatically&&DateTime.UtcNow>=checkAt)CheckRelease(false);
+ if(inTray&&panel==null){progress.Stop();Opacity=0;return;}
  var n=Now;
  if(n>=themeTime){Theme();themeTime=n.AddSeconds(20);}
  if(seconds[5]>0||seconds[6]>0)SystemInfo();string b;string a=Next(n,out b);
- values[0]=place==null?"Konum seç":a+"   "+b;
- if(locate&&!choosing&&!locating&&n>=nextFix)Locate();values[7]=n.ToString("HH:mm:ss    d MMM ddd",tr);
+ values[0]=place==null?null:a+"   "+b;
+ if(LocalCards()&&locate&&!choosing&&!locating&&n>=nextFix)Locate();values[7]=n.ToString("HH:mm:ss    d MMM ddd",tr);
  for(int j=0;j<4;j++)if(n>=due[j]&&Enumerable.Range(0,8).Any(x=>src[x]==j&&seconds[x]>0))RefreshFeed(j);
  if(overridePriority&&(active<0||!Ready(active)||n>=until||elapsed.Elapsed.TotalSeconds>=duration))overridePriority=false;
  int pick=active;
@@ -211,13 +237,15 @@ partial class Vakit:Form {
  if(pick<0){active=-1;EndMotion();caption="";}
  else if(active!=pick||until<=n||elapsed.Elapsed.TotalSeconds>=duration)SelectCard(pick,1,n);
 
- if(active>=0)caption=values[active];Invalidate();DrawPanel();
+ if(active>=0)caption=values[active];
+ if(notice!=null&&!inTray){var tip=active>=0?"PUSULA  •  "+titles[active]+"  "+caption:"PUSULA  •  Paneli aç";tip=tip.Substring(0,Math.Min(63,tip.Length));if(notice.Text!=tip)notice.Text=tip;}
+ Invalidate();DrawPanel();
  if(!drag&&Now>=displayCheck){displayCheck=Now.AddSeconds(3);Point here=Fit(Location);if(here!=Location){Location=here;PlacePanel();}}
  Rectangle r;var s=Screen.FromRectangle(Bounds).Bounds;
  IntPtr win=GetForegroundWindow();
  bool full=win!=IntPtr.Zero&&win!=GetShellWindow()&&GetWindowRect(win,out r)&&r.X<=s.Left&&r.Y<=s.Top&&r.Width>=s.Right&&r.Height>=s.Bottom;
  if(!drag){
-  double opacity=seconds.All(x=>x==0)||(hideFull&&full&&panel==null)?0:alpha/100.0;
+  double opacity=inTray||seconds.All(x=>x==0)||(hideFull&&full&&panel==null)?0:alpha/100.0;
   if(Math.Abs(Opacity-opacity)>.001)Opacity=opacity;
   if(opacity>0&&!testing&&!choosing&&panel==null)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,19);
   if(opacity>0&&n>=nextColor&&panel==null)Sample();
@@ -347,7 +375,7 @@ partial class Vakit:Form {
  }
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;
-  if(active<0){Txt(g,"PUSULA   •   Veri bekleniyor",8,0,225,34,stripText,13,true,true);return;}
+  if(active<0){Txt(g,place==null&&LocalCards()?"Konum seçmek için tıkla":"PUSULA   •   Veri bekleniyor",8,0,225,34,stripText,13,true,true);return;}
   if(anim.Enabled&&outgoing!=null)Transition(g,outgoing,incoming,style,sw.Elapsed.TotalMilliseconds/speed,direction);
   else if(e.ClipRectangle.Top<D(31))Strip(g,active,caption,0);
   if(!Bar())return;
@@ -402,8 +430,9 @@ partial class Vakit:Form {
   using(var b=new SolidBrush(accent))g.FillPolygon(b,new[]{new Point(D(48),D(23)),new Point(D(41),D(38)),new Point(D(34),D(33))});
   using(var b=new SolidBrush(fg))g.FillPolygon(b,new[]{new Point(D(30),D(47)),new Point(D(34),D(33)),new Point(D(41),D(38))});
   Txt(g,"PUSULA",69,12,110,26,fg,18,true);
-  Txt(g,PlaceLabel(),70,35,210,20,muted,11);
-  ButtonAt(g,"Konum",287,19,88,31,Choose);
+  Txt(g,inTray?"Tepside  ·  "+PlaceLabel():PlaceLabel(),70,35,190,20,muted,11);
+  ButtonAt(g,"Konum",252,19,83,31,Choose);
+  ButtonAt(g,inTray?"↑":"−",344,19,36,31,inTray?(Action)ShowWidget:ToTray);
   ButtonAt(g,"×",394,19,34,31,()=>{if(panel!=null)panel.Close();});
   Fill(g,card,20,67,408,43,12);
   for(int k=0;k<5;k++){int i=k,x=24+80*i;
@@ -414,11 +443,14 @@ partial class Vakit:Form {
   Rule(g,604);
   ButtonAt(g,"★  Bizi değerlendir",20,617,148,32,Review,false,true);
   if(page==0){ButtonAt(g,"Kaynaklar",178,617,104,32,Sources);ButtonAt(g,"Şimdi yenile",292,617,136,32,RefreshNow,true);}
-  else{Txt(g,"v1.6.0",180,617,85,32,muted,12,false,true);
+  else{Txt(g,"v1.6.1",180,617,85,32,muted,12,false,true);
    ButtonAt(g,"Bitti",292,617,136,32,()=>{if(panel!=null)panel.Close();},true);}
  }
  void Summary(Graphics g){
-  Fill(g,card,20,124,408,126,14);
+  bool local=LocalCards()&&place==null;
+  bool prayer=place!=null&&seconds[0]>0;
+  Fill(g,Mix(card,accent,6),20,124,408,126,14);
+  if(prayer){
   Txt(g,seconds[0]>0?"SIRADAKİ VAKİT":"NAMAZ VAKTİ",35,133,164,19,accent,11,true);
   Txt(g,Now.ToString("d MMMM dddd",tr),220,133,190,19,muted,12,false,true);
   Txt(g,seconds[0]==0?"Kart kapalı":values[0]??"Bekleniyor",35,153,378,31,fg,21,true);
@@ -428,14 +460,27 @@ partial class Vakit:Form {
    int x=30+65*i;if(next)Fill(g,tint,x,204,62,40,7);
    Txt(g,names[i],x,205,62,17,next?accent:muted,11,false,true);
    Txt(g,days[Now.Date][i],x,221,62,22,next?accent:fg,13,true,true);}
+  }else{
+   Txt(g,active>=0?"ŞİMDİ  /  "+titles[active].ToUpper(tr):"PUSULA",36,134,250,19,accent,11,true);
+   Txt(g,Now.ToString("d MMMM dddd",tr),245,134,165,19,muted,12,false,true);
+   Txt(g,active>=0?caption:local?"Konum isteğe bağlı":seconds.All(x=>x==0)?"Tüm kartlar kapalı":"Veri bekleniyor",35,155,377,38,fg,22,true);
+   if(local){
+    Txt(g,"Namaz, hava ve yakıt için",36,199,236,19,muted,12);
+    Txt(g,"ilçe seç veya konuma izin ver.",36,217,239,19,muted,12);
+    ButtonAt(g,"Konum seç",285,201,126,34,Choose,true);
+   }else{
+    Txt(g,seconds.Count(v=>v>0)+" kart açık  ·  "+(locked?"Kilitli":"Serbest"),36,201,235,34,muted,13);
+    ButtonAt(g,"Kartları yönet",269,201,142,34,()=>SetPage(1),true);
+   }
+  }
   Fill(g,card,20,260,408,336,13);
   for(int k=1;k<8;k++){int i=k,y=260+(i-1)*48;
-   if(i>1)Rule(g,y);if(Over(22,y+1,404,46))Fill(g,soft,22,y+1,404,46);
+   if(i>1)Rule(g,y);if(active==i)Fill(g,tint,22,y+1,404,46);else if(Over(22,y+1,404,46))Fill(g,soft,22,y+1,404,46);
    Indicator(g,i,33,y+9);
    Txt(g,titles[i],74,y+4,118,22,fg,13,true);
-   Txt(g,seconds[i]==0?"Kapalı":values[i]??"—",199,y+4,218,22,active==i?accent:fg,13,true);
-   Txt(g,seconds[i]==0?"Kartlar sekmesinden açabilirsin.":Status(i),74,y+24,337,19,muted,11);
-   Target(g,22,y+1,404,46,titles[i],()=>{if(Ready(i)){overridePriority=true;SelectCard(i,1,Now);Invalidate();}else SetPage(1);});}
+   Txt(g,seconds[i]==0?"Kapalı":Missing(i)?"Konum seç  ›":values[i]??"—",199,y+4,218,22,active==i?accent:fg,13,true);
+   Txt(g,seconds[i]==0?"Kartlar sekmesinden açabilirsin.":Missing(i)?"İl ve ilçe seçilene kadar beklemede":Status(i),74,y+24,337,19,muted,11);
+   Target(g,22,y+1,404,46,titles[i],()=>{if(seconds[i]>0&&Missing(i)){Choose();return;}if(Ready(i)){overridePriority=true;SelectCard(i,1,Now);Invalidate();}else SetPage(1);});}
  }
  void Cards(Graphics g){
   Txt(g,"Kart akışı",20,124,147,32,fg,19,true);
@@ -447,7 +492,9 @@ partial class Vakit:Form {
   for(int k=0;k<8;k++){int i=k,y=193+i*50;bool on=seconds[i]>0;
    if(i>0)Rule(g,y);
    if(Over(24,y,190,49))Fill(g,soft,24,y+3,190,44);
-   Indicator(g,i,32,y+10);Txt(g,i==4?"Akaryakıt":titles[i],74,y,136,50,on?fg:muted,14,true);
+   Indicator(g,i,32,y+10);bool wait=on&&Missing(i);
+   Txt(g,i==4?"Akaryakıt":titles[i],74,y+(wait?4:0),136,wait?23:50,on?fg:muted,14,true);
+   if(wait)Txt(g,"Konum bekliyor",74,y+26,136,17,muted,11);
    Target(g,24,y+1,190,48,titles[i],()=>SetCard(i,seconds[i]==0));
    if(on){
     ButtonAt(g,"−",218,y+10,33,30,()=>Adjust(i,-1));
@@ -461,7 +508,7 @@ partial class Vakit:Form {
   Row(g,157,"Öncelikli kartlar","Ezanda son 10 dk, yüksek yağış olasılığı ve düşük pil",auto,()=>{auto=!auto;overridePriority=false;});
   Row(g,215,"Fare tekerleği","Göstergenin üzerinde önceki veya sonraki karta geç.",scrollCards,()=>{scrollCards=!scrollCards;wheelDelta=0;});
   Row(g,273,"Tam ekranda gizle","Tam ekran uygulamalarda kutuyu geçici olarak gizle.",hideFull,()=>hideFull=!hideFull);
-  Row(g,331,"Windows ile başlat","Oturum açıldığında PUSULA’yı çalıştır.",started,Startup);
+  Row(g,331,"Windows ile başlat","Oturum açıldığında son görünümle devam et.",started,Startup);
   Txt(g,"Ekrandaki yer",20,392,250,29,fg,17,true);
   Fill(g,card,20,426,408,119,13);
   Txt(g,locked?"Konum kilitli":"Serbest konum",34,435,226,23,fg,14,true);
@@ -470,7 +517,7 @@ partial class Vakit:Form {
   ButtonAt(g,target.HasValue?"Noktayı değiştir":"Burayı kaydet",33,491,181,36,Remember);
   ButtonAt(g,"Belirlenen yere git",223,491,192,36,target.HasValue?(Action)Go:null);
   ButtonAt(g,"Konumu sıfırla",20,558,193,34,()=>{Home();PlacePanel();Sample();});
-  ButtonAt(g,"Uygulamadan çık",222,558,206,34,Close);}
+  ButtonAt(g,"Tepsiye gizle",222,558,206,34,ToTray);}
  void Appearance(Graphics g){
   Fill(g,card,20,123,408,90,14);
   Txt(g,"ÖNİZLEME",32,129,130,21,accent,11,true);
@@ -523,7 +570,7 @@ partial class Vakit:Form {
  void Open(bool options){
   if(panel!=null){if(options&&page!=1)SetPage(1);else panel.Close();return;}
   SetPage(options?1:0);hover=new Point(-1,-1);
-  panel=new Sheet{Text="PUSULA 1.6",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=bg,KeyPreview=true};
+  panel=new Sheet{Text="PUSULA 1.6.1",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=bg,KeyPreview=true};
   panel.ClientSize=new Size(D(448),D(664));PlacePanel();
   using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
    int w=panel.Width,h=panel.Height,r=D(30);
@@ -545,6 +592,7 @@ partial class Vakit:Form {
    if(slider!=0){SetSlider((int)(e.X/scale));if(slider==1)Play();slider=0;panel.Capture=false;Save();return;}
    ClickPanel((int)(e.X/scale),(int)(e.Y/scale));};
   panel.KeyDown+=(o,e)=>{
+   if(e.Control&&e.KeyCode==Keys.M){e.SuppressKeyPress=true;ToTray();return;}
    if(e.KeyCode==Keys.Escape){panel.Close();return;}
    if(zones.Count==0)return;
    if(e.KeyCode==Keys.Tab){focus=(focus+(e.Shift?-1:1)+zones.Count)%zones.Count;DrawPanel();e.SuppressKeyPress=true;}
@@ -590,7 +638,7 @@ partial class Vakit:Form {
  double y=(Top-from.Top)/(double)Math.Max(1,from.Height-Height);
  Location=ClampBox(new Point(to.Left+(int)Math.Round(x*(to.Width-Width)),to.Top+(int)Math.Round(y*(to.Height-Height))),Size,to);Sample();
  Save();PlacePanel();DrawPanel();}
- string[] Snapshot(){return new[]{Left+"",Top+"",mode+"",auto+"",string.Join(",",seconds),locked+"",target.HasValue?target.Value.X+","+target.Value.Y:"",string.Join(",",durations),motion+"",hideFull+"",style+"",speed+"",alpha+"",adapt+"",showBar+"",scrollCards+"",checkAutomatically+""};}
+ string[] Snapshot(){return new[]{Left+"",Top+"",mode+"",auto+"",string.Join(",",seconds),locked+"",target.HasValue?target.Value.X+","+target.Value.Y:"",string.Join(",",durations),motion+"",hideFull+"",style+"",speed+"",alpha+"",adapt+"",showBar+"",scrollCards+"",checkAutomatically+"",inTray+""};}
  void Save(){if(testing)return;try{PersistSettings();}catch{}}
  void Restore(string[] p){
  Location=Fit(new Point(int.Parse(p[0]),int.Parse(p[1])));
@@ -603,7 +651,7 @@ partial class Vakit:Form {
  if(times.Length==8&&times.All(x=>x>=2&&x<=60))durations=times;
  if(p.Length>=10){motion=bool.Parse(p[8]);hideFull=bool.Parse(p[9]);}
  if(p.Length>=16){style=Math.Min(4,Math.Max(1,int.Parse(p[10])));speed=Math.Min(700,Math.Max(150,int.Parse(p[11])));alpha=Math.Min(100,Math.Max(40,int.Parse(p[12])));adapt=bool.Parse(p[13]);showBar=bool.Parse(p[14]);scrollCards=bool.Parse(p[15]);}
- if(p.Length>=17)checkAutomatically=bool.Parse(p[16]);}
+ if(p.Length>=17)checkAutomatically=bool.Parse(p[16]);inTray=p.Length>=18&&bool.Parse(p[17]);}
 
  public Vakit(bool test){
  testing=test;simulation=test;
@@ -614,12 +662,17 @@ partial class Vakit:Form {
  Size=new Size(D(246),D(34));Home();
  if(!test)try{Restore(File.ReadAllLines(dir+"ayar.ini"));}catch{try{Restore(File.ReadAllLines(dir+"ayar.ini.bak"));}catch{}}
  try{started=Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Pusula",null)!=null;}catch{}
+ if(!started&&!test)inTray=false;
+ if(inTray)Opacity=0;
  progress.Interval=20;progress.Tick+=(o,e)=>Frame();
  Theme();Palette(bg);anim.Interval=16;anim.Tick+=(o,e)=>{if(sw.ElapsedMilliseconds>=speed)EndMotion();Invalidate();};
  previewTimer.Interval=16;previewTimer.Tick+=(o,e)=>{if(preview.ElapsedMilliseconds>=speed){previewTimer.Stop();preview.Reset();}if(panel!=null)panel.Invalidate(Box(20,122,408,92));};
   if(!test){
- var tray=new NotifyIcon{Text="PUSULA 1.6 • Türkiye",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,Visible=true};
- var ctx=new ContextMenuStrip();ctx.Items.Add("Konum seç",null,(o,e)=>Choose());ctx.Items.Add("Özet",null,(o,e)=>Open(false));ctx.Items.Add("Ayarlar",null,(o,e)=>Open(true));ctx.Items.Add("Tümünü aç",null,(o,e)=>AllCards(true));ctx.Items.Add("Tümünü kapat",null,(o,e)=>AllCards(false));
+ var tray=new NotifyIcon{Text="PUSULA 1.6.1 • Türkiye",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,Visible=true};
+ var ctx=new ContextMenuStrip();
+ var visibility=ctx.Items.Add("Tepsiye gizle",null,(o,e)=>{if(inTray)ShowWidget();else ToTray();});
+ ctx.Items.Add("Şimdi yenile",null,(o,e)=>{if(inTray)ShowWidget();RefreshNow();});
+ ctx.Items.Add(new ToolStripSeparator());ctx.Items.Add("Konum seç",null,(o,e)=>Choose());ctx.Items.Add("Özet",null,(o,e)=>Open(false));ctx.Items.Add("Ayarlar",null,(o,e)=>Open(true));ctx.Items.Add("Tümünü aç",null,(o,e)=>AllCards(true));ctx.Items.Add("Tümünü kapat",null,(o,e)=>AllCards(false));
  ctx.Items.Add(new ToolStripSeparator());
  var toggle=ctx.Items.Add("Kilitle",null,(o,e)=>ToggleLock());
  var savePoint=ctx.Items.Add("Burayı kaydet",null,(o,e)=>Remember());
@@ -629,7 +682,7 @@ partial class Vakit:Form {
  var ma=(ToolStripMenuItem)ctx.Items.Add("Geçiş animasyonu",null,(o,e)=>{motion=!motion;EndMotion();Save();});
  var hf=(ToolStripMenuItem)ctx.Items.Add("Tam ekranda gizle",null,(o,e)=>{hideFull=!hideFull;Save();});
  var move=new ToolStripMenuItem("Ekrana taşı");ctx.Items.Add(move);
- ctx.Opening+=(o,e)=>{move.DropDownItems.Clear();move.Enabled=!locked;
+ ctx.Opening+=(o,e)=>{visibility.Text=inTray?"Göstergeyi aç":"Tepsiye gizle";move.DropDownItems.Clear();move.Enabled=!locked;
  int screenIndex=0;
  foreach(var mon in Screen.AllScreens){
  var dest=mon;var bounds=dest.Bounds;
@@ -640,15 +693,15 @@ partial class Vakit:Form {
  notice=tray;tray.BalloonTipClicked+=(o,e)=>UpdatePage();
  ctx.Items.Add("Güncellemeler",null,(o,e)=>UpdatePage());
  ctx.Items.Add("Bizi değerlendir",null,(o,e)=>Review());
- ctx.Items.Add("Çıkış",null,(o,e)=>Close());
- tray.ContextMenuStrip=ctx;tray.MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left)Open(false);};
+ ctx.Items.Add(new ToolStripSeparator());ctx.Items.Add("Tamamen çık",null,(o,e)=>ExitApp());
+ tray.ContextMenuStrip=ctx;tray.MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left)TrayClick();};
  FormClosed+=(o,e)=>{timer.Stop();EndMotion();progress.Stop();previewTimer.Stop();tray.Visible=false;tray.Dispose();ctx.Dispose();};}
  Cursor=Cursors.Hand;
  MouseDown+=(o,e)=>{origin=Cursor.Position;initial=Location;drag=!locked&&e.Button==MouseButtons.Left;if(drag)Capture=true;};
  MouseMove+=(o,e)=>{if(drag&&Math.Abs(Cursor.Position.X-origin.X)+Math.Abs(Cursor.Position.Y-origin.Y)>3)MoveBox(new Point(initial.X+Cursor.Position.X-origin.X,initial.Y+Cursor.Position.Y-origin.Y));};
- MouseUp+=(o,e)=>{Point cursor=Cursor.Position;FinishDrag(cursor);if(e.Button==MouseButtons.Right||Math.Abs(cursor.X-origin.X)+Math.Abs(cursor.Y-origin.Y)<=3)Open(e.Button==MouseButtons.Right);};
+ MouseUp+=(o,e)=>{Point cursor=Cursor.Position;FinishDrag(cursor);if(e.Button==MouseButtons.Right||Math.Abs(cursor.X-origin.X)+Math.Abs(cursor.Y-origin.Y)<=3){if(e.Button==MouseButtons.Left&&active<0&&place==null&&LocalCards())Choose();else Open(e.Button==MouseButtons.Right);}};
  MouseCaptureChanged+=(o,e)=>{if(drag&&!Capture)FinishDrag(Cursor.Position);};
- Shown+=(o,e)=>{if(place==null&&!locate)BeginInvoke(new Action(Choose));Tick();timer.Interval=1000;timer.Tick+=(x,y)=>Tick();timer.Start();};}
+ Shown+=(o,e)=>{Tick();timer.Interval=1000;timer.Tick+=(x,y)=>Tick();timer.Start();};}
 
 
  // Only district centres and the selected district key are used by data providers.
@@ -729,19 +782,19 @@ partial class Vakit:Form {
   locating=true;int token=++requestNo;nextFix=Now.AddMinutes(15);
   var found=await Task.Run(()=>WindowsFix());
   if(IsDisposed||token!=requestNo)return;locating=false;
-  if(choosing||!locate)return;
+  if(choosing||!locate||!LocalCards())return;
   unverified=found==null;
   if(found!=null&&place!=found){SwitchPlace(found);SavePlace();}
-  if(found==null&&place==null)Choose();
+  
   DrawPanel();}
  string PlaceLabel(){
-  return (place==null?"İl ve ilçe seç":place.Label)+(locating?" · Aranıyor":!locate?"":unverified?" · Son kayıt":" · Yaklaşık");}
+  return (place==null?seconds.Count(x=>x>0)+" kart açık  ·  "+Now.ToString("d MMM ddd",tr):place.Label)+(locating?" · Aranıyor":!locate?"":unverified?" · Son kayıt":" · Yaklaşık");}
  void Choose(){
   if(choosing)return;
   choosing=true;requestNo++;locating=false;
   if(panel!=null)panel.Close();
   using(var f=new Form()){
-   f.Text="PUSULA 1.6  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
+   f.Text="PUSULA 1.6.1  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
    f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;f.MinimizeBox=false;
    f.Font=new Font("Segoe UI",10);f.BackColor=bg;f.ForeColor=fg;f.ClientSize=new Size(D(456),D(428));
    var title=new Label{Text="İl ve ilçe seçimi",Bounds=Box(22,19,405,34),Font=new Font("Segoe UI",14,FontStyle.Bold),ForeColor=accent};
@@ -885,6 +938,15 @@ partial class Vakit:Form {
  log.Add("81 provinces, 973 locations, routing, isolation, accuracy OK");log.Add("lock / go / change / restore / all / individual OK");
 
  UpdateTest(log);
+ var keep=Snapshot();SwitchPlace(null);locate=false;Tick();
+ if(Ready(0)||Ready(1)||Ready(4)||!Ready(7)||active<0||NeedsLocation(active))throw new Exception("optional location");
+ RenderPage(0,"test-welcome");RenderPage(1,"test-cards");
+ ToTray();Tick();if(Opacity!=0||!inTray)throw new Exception("tray");
+ var hidden=Snapshot();inTray=false;Restore(hidden);if(!inTray)throw new Exception("tray persistence");
+ TrayClick();if(inTray||Opacity==0||!seconds.SequenceEqual(keep[4].Split(',').Select(x=>int.Parse(x))))throw new Exception("tray resume");
+ AllCards(false);SetCard(0,true);Tick();if(active!=-1||Bar())throw new Exception("location placeholder");
+ Restore(keep.Take(17).ToArray());if(inTray)throw new Exception("legacy settings");
+ log.Add("Optional location, tray resume, v1.6.0 settings OK");
  File.WriteAllLines("results.txt",log.Concat(new[]{"PASS"}));}
  [STAThread]static void Main(string[] args){
  SetProcessDPIAware();Application.EnableVisualStyles();ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
@@ -896,4 +958,4 @@ partial class Vakit:Form {
   if(args.Length==2&&(args[0]=="--updated"||args[0]=="--restored")&&ValidId(args[1]))
    app.Shown+=(sender,e)=>{ConfirmStart(args[1]);app.updateInfo=args[0]=="--updated"?"Güncelleme tamamlandı":"Önceki sürüme dönüldü";app.UpdatePage();};
   Application.Run(app);
- }else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.6");}}}
+ }else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.6.1");}}}
