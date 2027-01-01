@@ -803,7 +803,7 @@ partial class Vakit:Form {
     catch(Exception ex){results.Add(k+" feed "+i+" unavailable "+ex.GetType().Name+" "+ex.Message);}
    }
   }
-  try{Latest();results.Add("GitHub releases OK");}catch(Exception ex){results.Add("GitHub unavailable "+ex.Message);}
+  try{var verified=Latest(true);results.Add("GitHub releases OK"+(verified==null?"":" / EXE + SHA256 OK "+VersionTag(verified.build)));}catch(Exception ex){results.Add("GitHub unavailable "+ex.Message);}
   File.WriteAllLines("probe.txt",results);}
  
  void RenderPage(int index,string name){
