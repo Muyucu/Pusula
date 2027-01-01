@@ -1,0 +1,202 @@
+using System;
+using System.IO;
+using System.Windows.Forms;
+using System.Net;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Linq;
+using System.Drawing;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Reflection;
+
+partial class Vakit {
+ const string Releases="https://github.com/Muyucu/Pusula/releases/";
+ static readonly Version CurrentBuild=typeof(Vakit).Assembly.GetName().Version;
+ static string Tag(Version v){return "v"+v.ToString(3);}
+ public class Asset {public string name{get;set;} public string digest{get;set;} public long size{get;set;}}
+ public class Release {public string tag_name{get;set;} public bool draft{get;set;} public bool prerelease{get;set;} public Asset[] assets{get;set;}}
+ class Upgrade {public Version build;public string hash;public long bytes;}
+ static Upgrade ParseRelease(string body,Version current){
+  var r=new JavaScriptSerializer().Deserialize<Release>(body);
+  if(r==null||r.draft||r.prerelease||!Regex.IsMatch(r.tag_name??"",@"\Av\d{1,5}\.\d{1,5}\.\d{1,5}\z"))throw new InvalidDataException();
+  var v=new Version(r.tag_name.Substring(1)+".0");
+  if(v<=current)return null;
+  var a=r.assets.Single(x=>x.name=="Pusula.exe");
+  if(a.size<=0||a.size>16777216||!Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-f]{64}\z"))throw new InvalidDataException();
+  return new Upgrade{build=v,hash=a.digest.Substring(7),bytes=a.size};
+ }
+ static Upgrade Latest(){
+  var q=(HttpWebRequest)WebRequest.Create("https://api.github.com/repos/Muyucu/Pusula/releases/latest");
+  q.UserAgent="Pusula/"+CurrentBuild;q.AllowAutoRedirect=false;q.Timeout=q.ReadWriteTimeout=15000;
+  using(var res=q.GetResponse())using(var reader=new StreamReader(res.GetResponseStream()))
+   return ParseRelease(reader.ReadToEnd(),CurrentBuild);
+ }
+ static string Digest(string path){
+  using(var file=File.OpenRead(path))using(var sha=SHA256.Create())
+   return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+ }
+ static void ValidateBuild(string file,Upgrade u){
+  if(new FileInfo(file).Length!=u.bytes||Digest(file)!=u.hash||AssemblyName.GetAssemblyName(file).Version!=u.build)
+   throw new InvalidDataException();
+ }
+ static void DownloadBuild(Upgrade u,string path){
+  var uri=new Uri(Releases+"download/"+Tag(u.build)+"/Pusula.exe");
+  for(int hop=0;hop<4;hop++){
+   if(uri.Scheme!="https"||!uri.IsDefaultPort||!(uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com"))throw new InvalidDataException();
+   var q=(HttpWebRequest)WebRequest.Create(uri);q.UserAgent="Pusula/"+CurrentBuild;
+   q.AllowAutoRedirect=false;q.Timeout=q.ReadWriteTimeout=30000;
+   using(var res=(HttpWebResponse)q.GetResponse()){
+    if((int)res.StatusCode>=300&&(int)res.StatusCode<400){uri=new Uri(uri,res.Headers["Location"]);continue;}
+    if(res.StatusCode!=HttpStatusCode.OK)throw new InvalidDataException();
+    using(var input=res.GetResponseStream())using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+     var buf=new byte[32768];int n;
+     while((n=input.Read(buf,0,buf.Length))>0){if(output.Length+n>u.bytes)throw new InvalidDataException();output.Write(buf,0,n);}
+    }
+    ValidateBuild(path,u);return;
+   }
+  }
+  throw new InvalidDataException();
+ }
+ static void RemoveTemp(string p){try{File.Delete(p);}catch{}}
+ static Process Launch(string file,string args){
+  return Process.Start(new ProcessStartInfo(file,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(file)});
+ }
+ static string ReadyName(string id){return "PusulaReady"+id;}
+ static string HelperPath(string id){return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Pusula."+id+".update.exe");}
+ static bool ValidId(string id){return Regex.IsMatch(id,@"\A[0-9a-f]{32}\z");}
+ static void ConfirmStart(string id){
+  try{using(var signal=System.Threading.EventWaitHandle.OpenExisting(ReadyName(id)))signal.Set();}catch{}
+  Task.Run(()=>{for(int i=0;i<25&&File.Exists(HelperPath(id));i++){System.Threading.Thread.Sleep(400);RemoveTemp(HelperPath(id));}});
+ }
+ static void Swap(string file,string helper,string hash,Func<bool> start){
+  string backup=file+".previous",stage=helper+".stage";
+  try{
+   File.Copy(helper,stage);
+   if(Digest(stage)!=hash)throw new InvalidDataException();
+   File.Replace(stage,file,backup);
+   try{if(!start())throw new IOException();}
+   catch{File.Replace(backup,file,null);throw;}
+  }finally{RemoveTemp(stage);}
+ }
+ static void ApplyUpgrade(string[] args){
+  if(args.Length!=4||!ValidId(args[1])||!Regex.IsMatch(args[3],@"\A[a-f0-9]{64}\z"))return;
+  string id=args[1],helper=HelperPath(id),file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Pusula.exe");
+  if(!String.Equals(helper,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))return;
+  try{
+   if(Digest(helper)!=args[3]||AssemblyName.GetAssemblyName(file).Version>=CurrentBuild)return;
+   using(var parent=Process.GetProcessById(int.Parse(args[2]))){
+    if(!String.Equals(parent.MainModule.FileName,file,StringComparison.OrdinalIgnoreCase))return;
+    using(var signal=System.Threading.EventWaitHandle.OpenExisting(ReadyName(id)+"Parent"))signal.Set();
+    if(!parent.WaitForExit(20000))return;
+   }
+  }catch{return;}
+  try{
+   using(var ready=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,ReadyName(id))){
+    Swap(file,helper,args[3],delegate{
+     using(var child=Launch(file,"--updated "+id)){
+      for(int i=0;i<100;i++){if(ready.WaitOne(200))return true;if(child.HasExited)return false;}
+      return !child.HasExited;
+     }
+    });
+   }
+  }catch{
+   try{Launch(file,"--restored "+id);}catch{}
+   MessageBox.Show("Güncelleme tamamlanamadı. Dosya izinlerini ve Pusula.exe.previous yedeğini kontrol edin.","PUSULA");
+  }
+ }
+ bool checkAutomatically=true,checking,installing;
+ Upgrade upgrade;
+ NotifyIcon notice;
+ string updateInfo="Henüz kontrol edilmedi";
+ DateTime checkAt=DateTime.UtcNow.AddSeconds(8);
+ void UpdatePage(){
+  if(panel==null)Open(true);SetPage(4);
+ }
+ void Updates(Graphics g){
+  Txt(g,"Güncellemeler",20,118,390,35,fg,18,true);
+  Fill(g,card,20,163,408,168,14);
+  Txt(g,"YÜKLÜ SÜRÜM",36,176,350,20,accent,11,true);
+  Txt(g,"PUSULA  "+Tag(CurrentBuild),36,198,370,32,fg,21,true);
+  Txt(g,updateInfo,36,235,375,26,muted,12);
+  ButtonAt(g,checking?"Kontrol ediliyor…":"Şimdi kontrol et",36,276,170,38,checking||installing?null:(Action)(()=>CheckRelease(true)));
+  ButtonAt(g,installing?"İndiriliyor…":upgrade==null?"Güncelle":Tag(upgrade.build)+" yükle",214,276,198,38,upgrade==null||installing||checking?null:(Action)Install,true);
+  Row(g,345,"Otomatik kontrol","Açılışta ve ardından 12 saatte bir GitHub’a bak.",checkAutomatically,()=>{checkAutomatically=!checkAutomatically;if(checkAutomatically)checkAt=DateTime.UtcNow;});
+  Txt(g,"Güncelleme nasıl yapılır?",20,421,408,29,fg,16,true);
+  Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,460,408,24,muted,13);
+  Txt(g,"Dosya doğrulanır ve PUSULA yeniden başlar.",20,485,408,24,muted,13);
+  Txt(g,"Kartların, konumun ve görünüm ayarların korunur.",20,510,408,24,muted,13);
+  ButtonAt(g,"GitHub’da sürümleri gör",20,555,211,35,()=>{try{Process.Start(Releases);}catch{}});
+ }
+ async void CheckRelease(bool manual){
+  if(testing||checking||installing)return;
+  checking=true;updateInfo="GitHub kontrol ediliyor…";DrawPanel();
+  try{
+   var next=await Task.Run(()=>Latest());
+   if(IsDisposed)return;
+   bool changed=next!=null&&(upgrade==null||upgrade.build!=next.build);upgrade=next;
+   checkAt=DateTime.UtcNow.AddHours(12);
+   updateInfo=next==null?"Güncelsin  ·  "+Now.ToString("dd MMM HH:mm",tr):Tag(next.build)+" güncellemesi hazır";
+   if(changed&&!manual&&checkAutomatically&&notice!=null)
+    notice.ShowBalloonTip(8000,"PUSULA "+Tag(next.build),"Yeni sürüm hazır. Güncelleme panelini açmak için tıkla.",ToolTipIcon.Info);
+  }catch{checkAt=DateTime.UtcNow.AddHours(1);updateInfo="Kontrol edilemedi. Bağlantını kontrol edip tekrar dene.";}
+  finally{checking=false;if(!IsDisposed)DrawPanel();}
+ }
+ async void Install(){
+  if(testing||checking||installing||upgrade==null)return;
+  string id=Guid.NewGuid().ToString("N"),path=HelperPath(id);
+  installing=true;updateInfo="İndiriliyor ve doğrulanıyor…";DrawPanel();
+  try{
+   if(!String.Equals(Path.GetFileName(Application.ExecutablePath),"Pusula.exe",StringComparison.OrdinalIgnoreCase))throw new UnauthorizedAccessException();
+   await Task.Run(()=>DownloadBuild(upgrade,path));
+   if(IsDisposed||choosing)throw new IOException();
+   PersistSettings();
+   using(var ready=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,ReadyName(id)+"Parent"))
+   using(var helper=Launch(path,"--apply "+id+" "+Process.GetCurrentProcess().Id+" "+upgrade.hash)){
+    if(!await Task.Run(()=>ready.WaitOne(12000)))throw new IOException();
+    if(IsDisposed)return;
+    Close();
+   }
+  }catch(Exception err){
+   RemoveTemp(path);installing=false;
+   updateInfo=err is UnauthorizedAccessException?"Pusula.exe için yazılabilir bir klasör seç.":err is InvalidDataException?"Dosya doğrulanamadı. Güncelleme durduruldu.":"Güncellenemedi. Bağlantıyı ve klasör izinlerini kontrol et.";
+   if(!IsDisposed)DrawPanel();
+  }
+ }
+
+ void PersistSettings(){
+  string file=dir+"ayar.ini",temp=file+"."+Guid.NewGuid().ToString("N");
+  try{
+   File.WriteAllLines(temp,Snapshot());
+   if(File.Exists(file))File.Replace(temp,file,file+".bak");else File.Move(temp,file);
+  }finally{RemoveTemp(temp);}
+ }
+ void UpdateTest(System.Collections.Generic.List<string> log){
+  string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(root);
+  string path=Path.Combine(root,"Pusula.exe"),candidate=Application.ExecutablePath,hash=Digest(candidate);
+  var u=new Upgrade{build=CurrentBuild,bytes=new FileInfo(candidate).Length,hash=hash};ValidateBuild(candidate,u);
+  string body="{\"tag_name\":\"v1.10.0\",\"assets\":[{\"name\":\"Pusula.exe\",\"digest\":\"sha256:"+hash+"\",\"size\":1234}]}";
+  if(ParseRelease(body,new Version(1,9,0,0))==null||ParseRelease(body,new Version(1,10,0,0))!=null||ParseRelease(body,new Version(2,0,0,0))!=null)throw new Exception("version compare");
+  foreach(var bad in new[]{body.Replace(hash,"bad"),body.Replace("1.10.0","1.10.0-beta"),body.Replace("{\"tag","{\"prerelease\":true,\"tag")}){
+   try{ParseRelease(bad,new Version(1,0,0,0));throw new Exception("invalid release");}catch(InvalidDataException){}
+  }
+  string prevDir=dir;dir=root+Path.DirectorySeparatorChar;
+  try{
+   File.WriteAllText(path,"old");File.WriteAllText(dir+"bolge.txt","konya-karatay");
+   checkAutomatically=false;PersistSettings();PersistSettings();
+   var settings=File.ReadAllText(dir+"ayar.ini");
+   var local=dir+"fixture.exe";File.Copy(candidate,local);
+   try{Swap(path,local,"bad",()=>true);throw new Exception("digest");}catch(InvalidDataException){}
+   try{Swap(path,local,hash,()=>false);throw new Exception("rollback");}catch(IOException){}
+   if(File.ReadAllText(path)!="old")throw new Exception("restore");
+   Swap(path,local,hash,()=>true);
+   if(Digest(path)!=hash||File.ReadAllText(path+".previous")!="old"||File.ReadAllText(dir+"ayar.ini")!=settings||File.ReadAllText(dir+"bolge.txt")!="konya-karatay")throw new Exception("settings");
+   checkAutomatically=true;Restore(File.ReadAllLines(dir+"ayar.ini"));if(checkAutomatically)throw new Exception("preference");
+   checkAutomatically=true;Restore(Snapshot().Take(16).ToArray());
+   RenderPage(4,"test-update");
+   log.Add("Version ordering, digest rejection, rollback, replacement, settings + location OK");
+  }finally{dir=prevDir;foreach(string p in Directory.GetFiles(root))RemoveTemp(p);Directory.Delete(root);}
+ }
+}
