@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*"]
     paths: [Pusula.cs, .github/workflows/windows.yml]
 permissions:
   contents: read
@@ -11,7 +12,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,6 +29,25 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: tested
+          path: |
+            Pusula.exe
+            README.md
+            test-panel.png
+            test-settings.png
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested
       - name: Publish tested build
         shell: pwsh
         env:
@@ -36,4 +56,4 @@ jobs:
           $hash = (Get-FileHash Pusula.exe -Algorithm SHA256).Hash
           "$hash  Pusula.exe" | Set-Content SHA256.txt -Encoding ascii
           Compress-Archive -Path Pusula.exe,SHA256.txt,README.md -DestinationPath Pusula-Windows.zip
-          gh release create v1.3.0 Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png --target "$env:GITHUB_SHA" --title "PUSULA 1.3.0 | Windows" --notes "ZIP dosyasını ayıklayın. Eski sürümden çıkıp Pusula.exe dosyasını çalıştırın. Çoklu ekran, akıcı süre çubuğu ve Bizi değerlendir formu. Görseller test verisi içerir. Uygulama imzasızdır."
+          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png --target "$env:GITHUB_SHA" --title "PUSULA $env:GITHUB_REF_NAME | Windows" --notes "ZIP dosyasını ayıklayın. Eski sürümden çıkıp Pusula.exe dosyasını çalıştırın. Çoklu ekran, akıcı süre çubuğu ve Bizi değerlendir formu. Görseller test verisi içerir. Uygulama imzasızdır."
