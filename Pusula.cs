@@ -52,6 +52,17 @@ partial class Vakit:Form {
  Point origin,initial;
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetProcessDPIAware();
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+ static void WakeExisting(){
+  using(var signal=System.Threading.EventWaitHandle.OpenExisting(wakeName)){
+   int self=Process.GetCurrentProcess().Id;
+   foreach(var proc in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(Application.ExecutablePath)))
+    using(proc)try{
+     if(proc.Id!=self&&String.Equals(proc.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))AllowSetForegroundWindow(proc.Id);
+    }catch(System.ComponentModel.Win32Exception){}catch(InvalidOperationException){}
+   signal.Set();
+  }
+ }
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rectangle r);
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int ht,uint flags);
  protected override bool ShowWithoutActivation {get{return true;}}
@@ -242,7 +253,7 @@ partial class Vakit:Form {
  if(active>=0)caption=values[active];
  if(notice!=null&&!inTray){var tip=active>=0?"PUSULA  •  "+titles[active]+"  "+caption:"PUSULA  •  Paneli aç";tip=tip.Substring(0,Math.Min(63,tip.Length));if(notice.Text!=tip)notice.Text=tip;}
  Invalidate();DrawPanel();
- if(!drag&&Now>=displayCheck){displayCheck=Now.AddSeconds(3);Point here=docked?Anchor():Fit(Location);if(here!=Location){Location=here;PlacePanel();}}
+ if(!drag&&Now>=displayCheck){displayCheck=Now.AddSeconds(3);Point here=docked?DockPosition():Fit(Location);if(here!=Location){Location=here;PlacePanel();}}
  Rectangle r;var s=Screen.FromRectangle(Bounds).Bounds;
  IntPtr win=GetForegroundWindow();
  bool full=win!=IntPtr.Zero&&win!=GetShellWindow()&&GetWindowRect(win,out r)&&r.X<=s.Left&&r.Y<=s.Top&&r.Width>=s.Right&&r.Height>=s.Bottom;
@@ -266,7 +277,17 @@ partial class Vakit:Form {
  Color Ink(int i){return i==0&&urgent||i==6&&low? (dark?Color.Orange:Color.DarkRed):i==1||i==2?(dark?Color.LightSkyBlue:Color.RoyalBlue):i==3?(dark?Color.Gold:Color.SaddleBrown):accent;}
  void Txt(Graphics g,string t,int x,int y,int w,int h,Color color,int size=13,bool bold=false,bool center=false){
  using(var font=new Font(t.Length==1&&t!="×"?"Segoe UI Symbol":"Segoe UI",D(size),bold&&t.Length>1?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
- TextRenderer.DrawText(g,t,font,Box(x,y,w,h),color,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|(center?TextFormatFlags.HorizontalCenter:TextFormatFlags.Left));}
+ using(var ink=new SolidBrush(color))
+ using(var fmt=new StringFormat(StringFormat.GenericTypographic)){
+  fmt.Alignment=center?StringAlignment.Center:StringAlignment.Near;
+  fmt.LineAlignment=StringAlignment.Center;
+  fmt.FormatFlags=StringFormatFlags.NoWrap;
+  fmt.Trimming=StringTrimming.EllipsisCharacter;
+  var hint=g.TextRenderingHint;
+  g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+  g.DrawString(t,font,ink,Box(x,y,w,h),fmt);
+  g.TextRenderingHint=hint;
+ }}
  void Fill(Graphics g,Color c,int x,int y,int w,int h,int radius=9){
  var rect=Box(x,y,w,h);int d=Math.Min(Math.Min(rect.Height,rect.Width),D(radius*2));if(d<1)return;
  using(var brush=new SolidBrush(c))using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
@@ -511,14 +532,14 @@ partial class Vakit:Form {
    top>=size.Height?bounds.Top+(top-size.Height)/2:work.Bottom-size.Height-4;
   return ClampBox(new Point(x,y),size,new Rectangle(work.Left,bounds.Top,work.Width,bounds.Height));
  }
- Point Anchor(){
+ Point DockPosition(){
   var screen=Screen.FromRectangle(Bounds);
   return BarPosition(screen.Bounds,screen.WorkingArea,Size,Left);
  }
  void ToggleDock(){
   drag=false;Capture=false;
   if(docked){docked=false;Location=Fit(freePosition);}
-  else{freePosition=Location;docked=true;Location=Anchor();}
+  else{freePosition=Location;docked=true;Location=DockPosition();}
   if(!testing)Sample();
   PlacePanel();Save();DrawPanel();
  }
@@ -554,7 +575,7 @@ partial class Vakit:Form {
      BarPosition(screen,screen,size,-1920).Y!=1042)throw new Exception("bar geometry");
   var saved=Snapshot();var prior=Location;var pin=target;
   ToggleDock();var pinned=Snapshot();Restore(pinned);
-  if(!docked||Location!=Anchor())throw new Exception("dock persistence");
+  if(!docked||Location!=DockPosition())throw new Exception("dock persistence");
   ToggleDock();if(Location!=prior||target!=pin)throw new Exception("undock");
   Restore(saved.Take(18).ToArray());if(docked)throw new Exception("upgrade");
   if(!ShouldDismiss(false,false,false,false)||ShouldDismiss(true,false,false,false)||ShouldDismiss(false,true,false,false)||ShouldDismiss(false,false,true,false))throw new Exception("focus");
@@ -798,7 +819,7 @@ partial class Vakit:Form {
  if(p.Length>=16){style=Math.Min(4,Math.Max(1,int.Parse(p[10])));speed=Math.Min(700,Math.Max(150,int.Parse(p[11])));alpha=Math.Min(100,Math.Max(40,int.Parse(p[12])));adapt=bool.Parse(p[13]);showBar=bool.Parse(p[14]);scrollCards=bool.Parse(p[15]);}
  if(p.Length>=17)checkAutomatically=bool.Parse(p[16]);inTray=p.Length>=18&&bool.Parse(p[17]);
  docked=p.Length>=21&&bool.Parse(p[18]);
- if(docked){freePosition=new Point(int.Parse(p[19]),int.Parse(p[20]));Location=Anchor();}}
+ if(docked){freePosition=new Point(int.Parse(p[19]),int.Parse(p[20]));Location=DockPosition();}}
 
  public Vakit(bool test){
  testing=test;simulation=test;
@@ -1114,4 +1135,4 @@ partial class Vakit:Form {
   if(args.Length==2&&(args[0]=="--updated"||args[0]=="--restored")&&ValidId(args[1]))
    app.Shown+=(sender,e)=>{ConfirmStart(args[1]);app.updateInfo=args[0]=="--updated"?"Güncelleme tamamlandı":"Önceki sürüme dönüldü";app.UpdatePage();};
   Application.Run(app);}
- }else try{using(var signal=System.Threading.EventWaitHandle.OpenExisting(wakeName))signal.Set();}catch{MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.7.0");}}}}
+ }else try{WakeExisting();}catch{MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.7.0");}}}}
