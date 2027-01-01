@@ -6,8 +6,8 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 
 | Günlük özet | Kartlar ve süreler |
 | --- | --- |
-| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-settings.png) |
-| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-options.png) |
+| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-settings.png) |
+| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-options.png) |
 
 *Görseller otomatik testten alınmıştır. Fiyatlar ve hava durumu örnektir.*
 
@@ -30,18 +30,18 @@ v1.5 veya daha eski bir sürümden geçiyorsan yukarıdaki kurulum adımlarını
 - **Sürüm** sekmesinde yüklü sürümü görebilir, **Şimdi kontrol et** ile GitHub’a bakabilirsin. Bildirim alanındaki **Güncellemeler** de aynı sayfayı açar.
 - **v1.7.2’den itibaren** güncellemeler yalnızca **Şimdi kontrol et** düğmesine bastığında sorgulanır. Açılışta, arka planda veya bekleme süresi dolunca otomatik sorgu yapılmaz. Önce GitHub sürümündeki **update.json** okunur. Bu dosyaya erişilemezse GitHub API’si denenir. Kota dolduğunda panelde yerel saatle ne zaman tekrar deneyebileceğin gösterilir.
 - Yeni sürüm varsa **Yükle** düğmesine bas. Uygulama yalnızca bu adımda Pusula.exe dosyasını indirir. Boyut, sürüm kaydındaki SHA-256 değeri ve dosyanın sürümü doğrulanır. Bu denetim bağımsız bir dijital imza sağlamaz.
-- PUSULA aynı klasörde yeniden açılır. Önceki dosya Pusula.exe.previous olarak saklanır. Yeni işlem başlatılamazsa veya açılış onayından önce erken kapanırsa eski dosyaya dönülür. Kurtarma gerekirse uygulamayı kapatıp yedek dosyanın bir kopyasını Pusula.exe adıyla kullanabilirsin.
+- PUSULA aynı klasörde yeniden açılır. v1.7.3 ile birlikte **Pusula.exe.previous** yalnızca güncelleme sırasında geçici olarak tutulur. Yeni sürüm açılışını doğrulayınca eski uygulama dosyası silinir. Açılış onayı gelmezse yedek korunur veya eski sürüme dönülür. Kişisel ayarlar, konum ve indirdiğin ZIP dosyaları silinmez.
 - Kart tercihleri, ekran konumu ve görünüm ayarları ayar.ini içinde, il ve ilçe bolge.txt içinde kalır. Güncelleyici önbelleği silmez. GitHub sorgusuna konum veya kişisel ayarlar eklenmez.
 
-[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-update.png)
+[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-update.png)
 
 ## İl ve ilçe seçimi
 
-[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-location.png)
+[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-location.png)
 
 Uygulama açılışta konum sormaz. Saat, pil, sistem, döviz ve altın kartları konum olmadan kullanılabilir. **Konum** düğmesiyle il ve ilçeyi elle belirle veya **Windows ile konumumu bul** seçeneğini kullan. Namaz, hava ve yakıt kartları konum seçilince devreye girer. Üçü de kapalıysa otomatik konum sorgusu durur.
 
-[Konumsuz özet](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-welcome.png) · [Kart durumları](https://github.com/Muyucu/Pusula/releases/download/v1.7.2/test-cards.png)
+[Konumsuz özet](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-welcome.png) · [Kart durumları](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-cards.png)
 
 - **Otomatik mod** Windows izin veriyorsa yaklaşık 15 dakikada bir en yakın ilçe merkezini hesaplar. İdari sınırları kontrol etmez. İlçe sınırında ve kırsalda öneriyi doğrula.
 - **Elle seçim** il veya ilçeyi değiştirdiğinde otomatik takibi kapatır. Liste internet olmadan da açılır. Önbellek bölge bazında tutulur. İlçede Petrol Ofisi verisi yoksa başka bir şehrin fiyatı gösterilmez.
