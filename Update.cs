@@ -14,7 +14,7 @@ using System.Reflection;
 partial class Vakit {
  const string Releases="https://github.com/Muyucu/Pusula/releases/";
  static readonly Version CurrentBuild=typeof(Vakit).Assembly.GetName().Version;
- static string Tag(Version v){return "v"+v.ToString(3);}
+ static string VersionTag(Version v){return "v"+v.ToString(3);}
  public class Asset {public string name{get;set;} public string digest{get;set;} public long size{get;set;}}
  public class Release {public string tag_name{get;set;} public bool draft{get;set;} public bool prerelease{get;set;} public Asset[] assets{get;set;}}
  class Upgrade {public Version build;public string hash;public long bytes;}
@@ -27,11 +27,23 @@ partial class Vakit {
   if(a.size<=0||a.size>16777216||!Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-f]{64}\z"))throw new InvalidDataException();
   return new Upgrade{build=v,hash=a.digest.Substring(7),bytes=a.size};
  }
- static Upgrade Latest(){
+ static Upgrade Latest(bool verifyDownload=false){
   var q=(HttpWebRequest)WebRequest.Create("https://api.github.com/repos/Muyucu/Pusula/releases/latest");
   q.UserAgent="Pusula/"+CurrentBuild;q.AllowAutoRedirect=false;q.Timeout=q.ReadWriteTimeout=15000;
   using(var res=q.GetResponse())using(var reader=new StreamReader(res.GetResponseStream()))
-   return ParseRelease(reader.ReadToEnd(),CurrentBuild);
+   {
+    string data=reader.ReadToEnd();
+    var result=ParseRelease(data,CurrentBuild);
+    if(verifyDownload){
+     var published=ParseRelease(data,new Version(1,5,0,0));
+     if(published!=null){
+      var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".tmp");
+      try{DownloadBuild(published,path);Console.WriteLine("Verified release "+VersionTag(published.build));}finally{RemoveTemp(path);}
+      return published;
+     }
+    }
+    return result;
+   }
  }
  static string Digest(string path){
   using(var file=File.OpenRead(path))using(var sha=SHA256.Create())
@@ -42,7 +54,7 @@ partial class Vakit {
    throw new InvalidDataException();
  }
  static void DownloadBuild(Upgrade u,string path){
-  var uri=new Uri(Releases+"download/"+Tag(u.build)+"/Pusula.exe");
+  var uri=new Uri(Releases+"download/"+VersionTag(u.build)+"/Pusula.exe");
   for(int hop=0;hop<4;hop++){
    if(uri.Scheme!="https"||!uri.IsDefaultPort||!(uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com"))throw new InvalidDataException();
    var q=(HttpWebRequest)WebRequest.Create(uri);q.UserAgent="Pusula/"+CurrentBuild;
@@ -60,6 +72,10 @@ partial class Vakit {
   throw new InvalidDataException();
  }
  static void RemoveTemp(string p){try{File.Delete(p);}catch{}}
+ static Process LaunchValidated(string file,Upgrade u,string args){
+  ValidateBuild(file,u);
+  return Launch(file,args);
+ }
  static Process Launch(string file,string args){
   return Process.Start(new ProcessStartInfo(file,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(file)});
  }
@@ -118,10 +134,10 @@ partial class Vakit {
   Txt(g,"Güncellemeler",20,118,390,35,fg,18,true);
   Fill(g,card,20,163,408,168,14);
   Txt(g,"YÜKLÜ SÜRÜM",36,176,350,20,accent,11,true);
-  Txt(g,"PUSULA  "+Tag(CurrentBuild),36,198,370,32,fg,21,true);
+  Txt(g,"PUSULA  "+VersionTag(CurrentBuild),36,198,370,32,fg,21,true);
   Txt(g,updateInfo,36,235,375,26,muted,12);
   ButtonAt(g,checking?"Kontrol ediliyor…":"Şimdi kontrol et",36,276,170,38,checking||installing?null:(Action)(()=>CheckRelease(true)));
-  ButtonAt(g,installing?"İndiriliyor…":upgrade==null?"Güncelle":Tag(upgrade.build)+" yükle",214,276,198,38,upgrade==null||installing||checking?null:(Action)Install,true);
+  ButtonAt(g,installing?"İndiriliyor…":upgrade==null?"Güncelle":VersionTag(upgrade.build)+" yükle",214,276,198,38,upgrade==null||installing||checking?null:(Action)Install,upgrade!=null&&!checking&&!installing);
   Row(g,345,"Otomatik kontrol","Açılışta ve ardından 12 saatte bir GitHub’a bak.",checkAutomatically,()=>{checkAutomatically=!checkAutomatically;if(checkAutomatically)checkAt=DateTime.UtcNow;});
   Txt(g,"Güncelleme nasıl yapılır?",20,421,408,29,fg,16,true);
   Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,460,408,24,muted,13);
@@ -137,9 +153,9 @@ partial class Vakit {
    if(IsDisposed)return;
    bool changed=next!=null&&(upgrade==null||upgrade.build!=next.build);upgrade=next;
    checkAt=DateTime.UtcNow.AddHours(12);
-   updateInfo=next==null?"Güncelsin  ·  "+Now.ToString("dd MMM HH:mm",tr):Tag(next.build)+" güncellemesi hazır";
+   updateInfo=next==null?"Güncelsin  ·  "+Now.ToString("dd MMM HH:mm",tr):VersionTag(next.build)+" güncellemesi hazır";
    if(changed&&!manual&&checkAutomatically&&notice!=null)
-    notice.ShowBalloonTip(8000,"PUSULA "+Tag(next.build),"Yeni sürüm hazır. Güncelleme panelini açmak için tıkla.",ToolTipIcon.Info);
+    notice.ShowBalloonTip(8000,"PUSULA "+VersionTag(next.build),"Yeni sürüm hazır. Güncelleme panelini açmak için tıkla.",ToolTipIcon.Info);
   }catch{checkAt=DateTime.UtcNow.AddHours(1);updateInfo="Kontrol edilemedi. Bağlantını kontrol edip tekrar dene.";}
   finally{checking=false;if(!IsDisposed)DrawPanel();}
  }
@@ -152,8 +168,9 @@ partial class Vakit {
    await Task.Run(()=>DownloadBuild(upgrade,path));
    if(IsDisposed||choosing)throw new IOException();
    PersistSettings();
+   using(var lockedDownload=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
    using(var ready=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,ReadyName(id)+"Parent"))
-   using(var helper=Launch(path,"--apply "+id+" "+Process.GetCurrentProcess().Id+" "+upgrade.hash)){
+   using(var helper=LaunchValidated(path,upgrade,"--apply "+id+" "+Process.GetCurrentProcess().Id+" "+upgrade.hash)){
     if(!await Task.Run(()=>ready.WaitOne(12000)))throw new IOException();
     if(IsDisposed)return;
     Close();
