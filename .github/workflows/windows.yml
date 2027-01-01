@@ -7,7 +7,7 @@ on:
         type: string
         required: false
   push:
-    branches: [main, tray-161]
+    branches: [main]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -64,16 +64,6 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
-      - name: Preview
-        if: github.ref == 'refs/heads/tray-161'
-        shell: pwsh
-        run: |
-          foreach ($view in 'welcome','panel','cards','update') {
-            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$view.png"))
-            for ($i=0; $i -lt $png.Length; $i+=4000) {
-              Write-Output ("UI-" + $view + "=" + $png.Substring($i,[Math]::Min(4000,$png.Length-$i)))
-            }
-          }
       - name: Verify restart across processes
         shell: pwsh
         run: |
