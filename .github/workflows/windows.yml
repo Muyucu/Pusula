@@ -1,6 +1,11 @@
 name: Pusula Windows
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Sürüm etiketi (örn. v1.4.0). Yalnızca test için boş bırakın."
+        type: string
+        required: false
   push:
     branches: [main]
     tags: ["v*"]
@@ -33,10 +38,10 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process .\Pusula.exe -ArgumentList probe -PassThru
-          if ($p.WaitForExit(75000) -and (Test-Path probe.txt)) { Get-Content probe.txt } else { Write-Warning "Live probe unavailable" }
+          if ($p.WaitForExit(150000) -and (Test-Path probe.txt)) { Get-Content probe.txt } else { Write-Warning "Live probe unavailable" }
           exit 0
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
         with:
           name: tested
           path: |
@@ -46,7 +51,7 @@ jobs:
             test-settings.png
             test-location.png
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
     needs: build
     runs-on: windows-latest
     permissions:
@@ -58,9 +63,13 @@ jobs:
       - name: Publish tested build
         shell: pwsh
         env:
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid version' }
+          $version = [System.Reflection.AssemblyName]::GetAssemblyName((Resolve-Path Pusula.exe).Path).Version
+          if ("v$($version.Major).$($version.Minor).$($version.Build)" -ne $env:RELEASE_TAG) { throw 'Version mismatch' }
           $hash = (Get-FileHash Pusula.exe -Algorithm SHA256).Hash
           "$hash  Pusula.exe" | Set-Content SHA256.txt -Encoding ascii
           Compress-Archive -Path Pusula.exe,SHA256.txt,README.md -DestinationPath Pusula-Windows.zip
-          gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --verify-tag Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png test-location.png --target "$env:GITHUB_SHA" --title "PUSULA $env:GITHUB_REF_NAME | Windows" --notes "ZIP dosyasını ayıklayın. Eski sürümden çıkıp Pusula.exe dosyasını çalıştırın. 81 il, 973 konum seçeneği, isteğe bağlı Windows konumu ve ilçe bazlı veriler. Konum düğmesinden elle değiştirebilirsiniz. Görseller test verisi içerir. Uygulama imzasızdır."
+          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png test-location.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes "ZIP dosyasını ayıklayın. Eski sürümden çıkıp Pusula.exe dosyasını çalıştırın. 81 il, 973 konum seçeneği, isteğe bağlı Windows konumu ve ilçe bazlı veriler. Konum düğmesinden elle değiştirebilirsiniz. Görseller test verisi içerir. Uygulama imzasızdır."
