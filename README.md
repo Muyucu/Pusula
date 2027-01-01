@@ -6,8 +6,8 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 
 | Günlük özet | Kartlar ve süreler |
 | --- | --- |
-| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-settings.png) |
-| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-options.png) |
+| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-settings.png) |
+| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-options.png) |
 
 *Görseller otomatik testten alınmıştır. Fiyatlar ve hava durumu örnektir.*
 
@@ -28,20 +28,20 @@ Uygulama dijital olarak imzalanmamıştır. SHA256.txt dosyası Pusula.exe için
 v1.5 veya daha eski bir sürümden geçiyorsan yukarıdaki kurulum adımlarını bir kez uygula. Pusula.exe adını koru ve uygulamayı yazma iznin olan kalıcı bir klasörde çalıştır.
 
 - **Sürüm** sekmesinde yüklü sürümü görebilir, **Şimdi kontrol et** ile GitHub’a bakabilirsin. Bildirim alanındaki **Güncellemeler** de aynı sayfayı açar.
-- Otomatik kontrol varsayılan olarak açıktır. Uygulama açıldıktan kısa süre sonra, ardından 12 saatte bir son kararlı sürümü sorgular. Bağlantı hatasında 1 saat sonra yeniden dener. Otomatik kontrolü kapatabilirsin.
-- Yeni sürüm varsa **Yükle** düğmesine bas. Uygulama yalnızca bu adımda Pusula.exe dosyasını indirir. Boyut, GitHub’ın yayımladığı SHA-256 değeri ve dosyanın sürümü doğrulanır. Bu denetim bağımsız bir dijital imza sağlamaz.
+- Otomatik kontrol varsayılan olarak açıktır. Uygulama açıldıktan kısa süre sonra, ardından 12 saatte bir son kararlı sürümü sorgular. v1.7.1 ve sonraki sürümler önce doğrudan GitHub sürümüne eklenen **update.json** dosyasını okur. Bu dosyaya erişilemezse GitHub API’sini dener. API kotası dolduğunda Sürüm panelinde yerel yeniden deneme saati görünür. Otomatik kontrol açıksa bu saatte tekrar dener. Diğer bağlantı hatalarında 1 saat bekler. Otomatik kontrolü kapatabilirsin.
+- Yeni sürüm varsa **Yükle** düğmesine bas. Uygulama yalnızca bu adımda Pusula.exe dosyasını indirir. Boyut, sürüm kaydındaki SHA-256 değeri ve dosyanın sürümü doğrulanır. Bu denetim bağımsız bir dijital imza sağlamaz.
 - PUSULA aynı klasörde yeniden açılır. Önceki dosya Pusula.exe.previous olarak saklanır. Yeni işlem başlatılamazsa veya açılış onayından önce erken kapanırsa eski dosyaya dönülür. Kurtarma gerekirse uygulamayı kapatıp yedek dosyanın bir kopyasını Pusula.exe adıyla kullanabilirsin.
 - Kart tercihleri, ekran konumu ve görünüm ayarları ayar.ini içinde, il ve ilçe bolge.txt içinde kalır. Güncelleyici önbelleği silmez. GitHub sorgusuna konum veya kişisel ayarlar eklenmez.
 
-[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-update.png)
+[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-update.png)
 
 ## İl ve ilçe seçimi
 
-[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-location.png)
+[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-location.png)
 
 Uygulama açılışta konum sormaz. Saat, pil, sistem, döviz ve altın kartları konum olmadan kullanılabilir. **Konum** düğmesiyle il ve ilçeyi elle belirle veya **Windows ile konumumu bul** seçeneğini kullan. Namaz, hava ve yakıt kartları konum seçilince devreye girer. Üçü de kapalıysa otomatik konum sorgusu durur.
 
-[Konumsuz özet](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-welcome.png) · [Kart durumları](https://github.com/Muyucu/Pusula/releases/download/v1.7.0/test-cards.png)
+[Konumsuz özet](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-welcome.png) · [Kart durumları](https://github.com/Muyucu/Pusula/releases/download/v1.7.1/test-cards.png)
 
 - **Otomatik mod** Windows izin veriyorsa yaklaşık 15 dakikada bir en yakın ilçe merkezini hesaplar. İdari sınırları kontrol etmez. İlçe sınırında ve kırsalda öneriyi doğrula.
 - **Elle seçim** il veya ilçeyi değiştirdiğinde otomatik takibi kapatır. Liste internet olmadan da açılır. Önbellek bölge bazında tutulur. İlçede Petrol Ofisi verisi yoksa başka bir şehrin fiyatı gösterilmez.
