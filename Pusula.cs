@@ -116,7 +116,7 @@ partial class Vakit:Form {
  double duration=1;
  static double Remaining(double used,double total){return Math.Max(0,Math.Min(1,1-used/Math.Max(1,total)));}
  void Frame(){
- if(Opacity==0||active<0||!Bar())return;
+ if(inTray||Opacity==0||active<0||!Bar())return;
  if(elapsed.Elapsed.TotalSeconds>=duration){Tick();return;}
  Invalidate(Box(0,31,246,3));}
  
@@ -465,7 +465,7 @@ partial class Vakit:Form {
    Txt(g,Now.ToString("d MMMM dddd",tr),245,134,165,19,muted,12,false,true);
    Txt(g,active>=0?caption:local?"Konum isteğe bağlı":seconds.All(x=>x==0)?"Tüm kartlar kapalı":"Veri bekleniyor",35,155,377,38,fg,22,true);
    if(local){
-    Txt(g,"Namaz, hava ve yakıt için",36,199,236,19,muted,12);
+    Txt(g,"Yerel kartları görmek için",36,199,236,19,muted,12);
     Txt(g,"ilçe seç veya konuma izin ver.",36,217,239,19,muted,12);
     ButtonAt(g,"Konum seç",285,201,126,34,Choose,true);
    }else{
@@ -662,7 +662,7 @@ partial class Vakit:Form {
  Size=new Size(D(246),D(34));Home();
  if(!test)try{Restore(File.ReadAllLines(dir+"ayar.ini"));}catch{try{Restore(File.ReadAllLines(dir+"ayar.ini.bak"));}catch{}}
  try{started=Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Pusula",null)!=null;}catch{}
- if(!started&&!test)inTray=false;
+ if(!started&&!test&&!Environment.GetCommandLineArgs().Contains("--updated"))inTray=false;
  if(inTray)Opacity=0;
  progress.Interval=20;progress.Tick+=(o,e)=>Frame();
  Theme();Palette(bg);anim.Interval=16;anim.Tick+=(o,e)=>{if(sw.ElapsedMilliseconds>=speed)EndMotion();Invalidate();};
@@ -758,10 +758,15 @@ partial class Vakit:Form {
   }catch{}}
  void SavePlace(){
   if(testing)return;
-  try{File.WriteAllLines(dir+"bolge.txt",new[]{place==null?"":place.key,locate.ToString()});}
-  catch{MessageBox.Show("Konum seçimi bu oturumda geçerli. Kayıt klasörüne yazılamadı.");}}
+  string file=dir+"bolge.txt",temp=file+"."+Guid.NewGuid().ToString("N");
+  try{File.WriteAllLines(temp,new[]{place==null?"":place.key,locate.ToString()});
+   if(File.Exists(file))File.Replace(temp,file,file+".bak");else File.Move(temp,file);}
+  catch{MessageBox.Show("Konum seçimi bu oturumda geçerli. Kayıt klasörüne yazılamadı.");}finally{RemoveTemp(temp);}}
  void LoadPlace(){
-  try{var a=File.ReadAllLines(dir+"bolge.txt");locate=bool.Parse(a[1]);unverified=locate;SwitchPlace(places.FirstOrDefault(p=>p.key==a[0]));}catch{}
+  foreach(string file in new[]{"bolge.txt","bolge.txt.bak"})try{
+   var a=File.ReadAllLines(dir+file);var saved=places.FirstOrDefault(p=>p.key==a[0]);
+   if(saved==null)continue;locate=bool.Parse(a[1]);unverified=locate;SwitchPlace(saved);break;
+  }catch{}
   LoadFeed(2);}
  Place WindowsFix(){
   try{
@@ -788,7 +793,7 @@ partial class Vakit:Form {
   
   DrawPanel();}
  string PlaceLabel(){
-  return (place==null?seconds.Count(x=>x>0)+" kart açık  ·  "+Now.ToString("d MMM ddd",tr):place.Label)+(locating?" · Aranıyor":!locate?"":unverified?" · Son kayıt":" · Yaklaşık");}
+  return (place==null?seconds.Count(x=>x>0)+" kart açık  ·  "+(locked?"Kilitli":"Serbest"):place.Label)+(locating?" · Aranıyor":!locate?"":unverified?" · Son kayıt":" · Yaklaşık");}
  void Choose(){
   if(choosing)return;
   choosing=true;requestNo++;locating=false;
