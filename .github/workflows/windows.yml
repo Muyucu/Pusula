@@ -7,9 +7,9 @@ on:
         type: string
         required: false
   push:
-    branches: [main, panel-1-5]
+    branches: [main]
     tags: ["v*"]
-    paths: [ilceler.txt, Pusula.cs, .github/workflows/windows.yml]
+    paths: [KURULUM.txt, ilceler.txt, Pusula.cs, .github/workflows/windows.yml]
 permissions:
   contents: read
 jobs:
@@ -34,16 +34,6 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
-      - name: Panel previews
-        if: github.ref == 'refs/heads/panel-1-5'
-        shell: pwsh
-        run: |
-          foreach ($view in 'appearance','settings','panel','options','light') {
-            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$view.png"))
-            for ($i=0; $i -lt $png.Length; $i+=4000) {
-              Write-Output ("UI-" + $view + "=" + $png.Substring($i,[Math]::Min(4000,$png.Length-$i)))
-            }
-          }
       - name: Sample live endpoints
         shell: pwsh
         run: |
