@@ -7,7 +7,7 @@ on:
         type: string
         required: false
   push:
-    branches: [main, panel-170]
+    branches: [main]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -64,13 +64,6 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
-      - name: Inspect rendered panels
-        shell: pwsh
-        run: |
-          foreach ($page in 'panel','light','options','appearance'){
-            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$page.png"))
-            for($k=0;$k -lt $png.Length;$k+=2400){Write-Output ("render_"+$page+" "+$png.Substring($k,[Math]::Min(2400,$png.Length-$k)))}
-          }
       - name: Exercise local panel activation and outside focus
         shell: pwsh
         run: |
@@ -87,7 +80,7 @@ jobs:
             [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
             [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
             [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
-            static IntPtr Panel(){return FindWindow(null,"PUSULA 1.7.0");}
+            static IntPtr Panel(){return FindWindow(null,"PUSULA "+System.Reflection.AssemblyName.GetAssemblyName("Pusula.exe").Version.ToString(3));}
             static void Wait(Func<bool> predicate,string detail){
               for(int i=0;i<120;i++){Application.DoEvents();if(predicate())return;Thread.Sleep(50);}
               throw new Exception(detail);
@@ -178,7 +171,7 @@ jobs:
             test-update.png
             KURULUM.txt
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'PUSULA v1.7.0 Windows sürümünü yayımla')
     needs: build
     runs-on: windows-latest
     permissions:
@@ -190,7 +183,7 @@ jobs:
       - name: Publish tested build
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.version || (github.ref == 'refs/heads/main' && 'v1.7.0') || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid version' }
@@ -200,3 +193,11 @@ jobs:
           "$hash  Pusula.exe" | Set-Content SHA256.txt -Encoding ascii
           Compress-Archive -Path Pusula.exe,SHA256.txt,KURULUM.txt -DestinationPath Pusula-Windows.zip
           gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula.exe Pusula-Windows.zip SHA256.txt test-welcome.png test-cards.png test-panel.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png test-update.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
+          if ($LASTEXITCODE) { throw "Publish failed" }
+          gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern 'Pusula.exe' --pattern 'Pusula-Windows.zip' --pattern 'SHA256.txt' --dir verify
+          if ($LASTEXITCODE) { throw "Release download failed" }
+          Expand-Archive verify/Pusula-Windows.zip verify/zip
+          foreach ($folder in 'verify','verify/zip') {
+            if ((Get-FileHash "$folder/Pusula.exe").Hash -ne $hash -or (Get-Content "$folder/SHA256.txt" -Raw).Trim() -ne "$hash  Pusula.exe") { throw "Release integrity check failed" }
+          }
+          Write-Output "Release verified $hash"
