@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Sürüm etiketi (örn. v1.6.0). Yalnızca test için boş bırakın."
+        description: "Sürüm etiketi (örn. v1.6.1). Yalnızca test için boş bırakın."
         type: string
         required: false
   push:
-    branches: [main]
+    branches: [main, tray-161]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -22,10 +22,40 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Build compass icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $out = [IO.BinaryWriter]::new([IO.File]::Create("$PWD\Pusula.ico"))
+          $sizes = 16,20,24,32,40,48,64,128,256
+          $out.Write([int16]0); $out.Write([int16]1); $out.Write([int16]$sizes.Count)
+          $offset = 6 + 16*$sizes.Count
+          $icons = @{}
+          foreach($size in $sizes){
+            $bmp = [Drawing.Bitmap]::new($size,$size)
+            $g = [Drawing.Graphics]::FromImage($bmp)
+            $g.SmoothingMode = 'AntiAlias'
+            $g.ScaleTransform(($size/64.0),($size/64.0))
+            $ink = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#0C2131'))
+            $mint = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#57F2C6'))
+            $g.FillEllipse($mint,0,0,64,64)
+            $g.FillEllipse($ink,4,4,56,56)
+            $g.FillPolygon($mint,[Drawing.Point[]]@([Drawing.Point]::new(48,10),[Drawing.Point]::new(39,37),[Drawing.Point]::new(25,27)))
+            $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@([Drawing.Point]::new(16,54),[Drawing.Point]::new(25,27),[Drawing.Point]::new(39,37)))
+            $stream = [IO.MemoryStream]::new()
+            $bmp.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+            $icons[$size] = $stream.ToArray()
+            $out.Write([byte]($size%256)); $out.Write([byte]($size%256)); $out.Write([int16]0)
+            $out.Write([int16]1); $out.Write([int16]32); $out.Write([int]$stream.Length); $out.Write([int]$offset)
+            $offset += $stream.Length
+            $g.Dispose(); $bmp.Dispose(); $stream.Dispose(); $ink.Dispose(); $mint.Dispose()
+          }
+          foreach($size in $sizes){ $out.Write([byte[]]$icons[$size]) }
+          $out.Dispose()
       - name: Compile
         shell: pwsh
         run: |
-          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /target:winexe /r:System.Web.Extensions.dll /r:System.Device.dll /resource:ilceler.txt,ilceler.txt /out:Pusula.exe Pusula.cs Update.cs
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /target:winexe /win32icon:Pusula.ico /r:System.Web.Extensions.dll /r:System.Device.dll /resource:ilceler.txt,ilceler.txt /out:Pusula.exe Pusula.cs Update.cs
           if ($LASTEXITCODE) { throw "Compile failed" }
       - name: Test
         shell: pwsh
@@ -34,6 +64,16 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
+      - name: Preview
+        if: github.ref == 'refs/heads/tray-161'
+        shell: pwsh
+        run: |
+          foreach ($view in 'welcome','panel','cards','update') {
+            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$view.png"))
+            for ($i=0; $i -lt $png.Length; $i+=4000) {
+              Write-Output ("UI-" + $view + "=" + $png.Substring($i,[Math]::Min(4000,$png.Length-$i)))
+            }
+          }
       - name: Verify restart across processes
         shell: pwsh
         run: |
@@ -79,6 +119,8 @@ jobs:
           path: |
             Pusula.exe
             README.md
+            test-welcome.png
+            test-cards.png
             test-panel.png
             test-settings.png
             test-location.png
@@ -109,4 +151,4 @@ jobs:
           $hash = (Get-FileHash Pusula.exe -Algorithm SHA256).Hash
           "$hash  Pusula.exe" | Set-Content SHA256.txt -Encoding ascii
           Compress-Archive -Path Pusula.exe,SHA256.txt,KURULUM.txt -DestinationPath Pusula-Windows.zip
-          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula.exe Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png test-update.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
+          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula.exe Pusula-Windows.zip SHA256.txt test-welcome.png test-cards.png test-panel.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png test-update.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
