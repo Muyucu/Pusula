@@ -469,7 +469,7 @@ partial class Vakit:Form {
     double a=(y-crest)/107,b=(y-fold)/145;
     double light=(.26+.74*t)/(1+a*a),sea=(1-.8*t)/(1+b*b);
     double edge=.45/(1+48*a*a)+.36/(1+24*b*b);
-    double grain=((x*71+y*17+x*y*29)%23-11)*.23;
+    double grain=((x*71+y*17+x*y*29)%23-11)*.09;
     double r=dark?8+17*light+2*sea+20*edge:231-68*light-62*sea+42*edge;
     double g=dark?18+65*light+48*sea+42*edge:239-24*light-13*sea+40*edge;
     double bl=dark?29+89*light+43*sea+53*edge:247+6*light-17*sea+32*edge;
@@ -514,16 +514,24 @@ partial class Vakit:Form {
     using(var shade=new SolidBrush(Color.FromArgb(dark?28:12,Color.Black)))g.FillPath(shade,shadow);
    var state=g.Save();g.SetClip(p,CombineMode.Intersect);
    if(sky!=null&&!solid&&(!control||w>45))g.DrawImage(Refract(x,y-lift,w,h,radius),rect);
-   int opacity=solid?255:control?(c==tint?183:dark?102:140):dark?147:158;
+   int opacity=solid?240:control?(c==tint?185:dark?84:126):dark?147:158;
    using(var wash=new SolidBrush(Color.FromArgb(opacity,c)))g.FillPath(wash,p);
    using(var veil=new LinearGradientBrush(rect,Color.FromArgb(control?45:19,Color.White),Color.FromArgb(control?14:4,Color.White),65f))g.FillPath(veil,p);
+   if(control&&w>25&&!solid){
+    Glow(g,Box(x+3,y-5,w-6,12),Color.FromArgb(dark?64:122,Color.White));
+    Glow(g,Box(x+w/4,y+h-5,w/2,10),Color.FromArgb(dark?38:100,Color.White));
+   }
    if(lit){
     Glow(g,Box(px-76,py-49,152,98),Color.FromArgb((int)(glint*(control?65:23)),Color.White));
-    if(control&&focused)Glow(g,Box(x+w-(px-x)-43,y+h-10,86,18),Color.FromArgb((int)(glint*115),Color.LightCyan));
+    if(control&&focused){
+     int shine=Math.Max(x,Math.Min(x+w,px));
+     Glow(g,Box(shine-35,y-4,70,12),Color.FromArgb((int)(glint*212),Color.White));
+     Glow(g,Box(x+w-(shine-x)-43,y+h-10,86,18),Color.FromArgb((int)(glint*143),Color.LightCyan));
+    }
    }
    g.Restore(state);
    using(var edge=new LinearGradientBrush(rect,Color.White,Color.Transparent,58f)){
-    int a=control?178:113;
+    int a=control?212:110;
     edge.InterpolationColors=new ColorBlend{Positions=new[]{0f,.27f,.56f,.86f,1f},Colors=new[]{Color.FromArgb(a,Color.White),Color.FromArgb(dark?45:88,Color.White),Color.FromArgb(14,fg),Color.FromArgb(a/2,Color.White),Color.FromArgb(a,Color.White)}};
     using(var pen=new Pen(edge,Math.Max(1f,scale)))g.DrawPath(pen,p);
    }
@@ -593,7 +601,7 @@ partial class Vakit:Form {
   bool hot=Over(x,y,w,h)&&op!=null;
   bool down=hot&&new Rectangle(x,y-lift,w,h).Contains(pressed);
   Color body=primary?accent:sel?tint:soft;
-  if(hot)body=Mix(body,down?bg:fg,down?16:6);
+  if(hot&&!primary&&!sel)body=Mix(body,down?bg:fg,down?16:6);
   int inset=down?1:0;
   Glass(g,op==null?card:body,x+inset,y+inset,w-2*inset,h-2*inset,h/2,true,hot);
   Txt(g,label,x+2,y+inset,w-4,h,op==null?muted:primary?bg:sel?accent:fg,w<41?16:13,primary||sel,true);
@@ -710,10 +718,10 @@ partial class Vakit:Form {
   g.TranslateTransform(D(20),D(124));g.ScaleTransform(scale,scale);
   using(var sunset=new LinearGradientBrush(new Rectangle(0,0,408,125),Color.FromArgb(0,card),Color.FromArgb(176,dark?Color.FromArgb(83,144,181):Color.FromArgb(137,203,237)),0f))
    g.FillRectangle(sunset,0,0,408,125);
-  Glow(g,new Rectangle(215,-26,250,159),Color.FromArgb(210,255,194,139));
+  Glow(g,new Rectangle(241,-26,204,159),Color.FromArgb(210,255,194,139));
   using(var disk=new SolidBrush(Color.FromArgb(248,255,246,220)))g.FillEllipse(disk,323,32,34,34);
   for(int k=0;k<3;k++)using(var m=new GraphicsPath()){
-   int y=58+k*13;
+   int y=63+k*13;
    m.AddBezier(132,y+27,225,y+22,236,y-18+k*11,281,y-5);
    m.AddBezier(281,y-5,338,y+15,358,y-32+k*4,412,y-25);
    m.AddLine(412,y-25,412,128);m.AddLine(412,128,132,128);m.CloseFigure();
@@ -731,13 +739,13 @@ partial class Vakit:Form {
  void Summary(Graphics g){
   bool local=LocalCards()&&place==null;
   bool prayer=place!=null&&seconds[0]>0;
-  Glass(g,Mix(card,accent,6),20,124,408,126,19);
+  Glass(g,Mix(card,accent,6),20,124,408,126,22);
   if(prayer){
   Horizon(g);
   string[] parts=(values[0]??"Bekleniyor").Split(new[]{"   "},StringSplitOptions.None);
   Txt(g,"Sıradaki vakit   ·   "+Now.ToString("d MMMM dddd",tr),36,130,299,22,muted,12);
-  Txt(g,parts[0],35,149,169,35,fg,25,true);
-  if(parts.Length>1)Txt(g,parts[1],196,154,141,29,fg,14,true);
+  Txt(g,parts[0],35,149,144,35,fg,23,true);
+  if(parts.Length>1)Txt(g,parts[1],181,154,153,29,fg,14,true);
   Txt(g,Status(0),36,182,270,18,muted,11);
   if(seconds[0]>0&&days.ContainsKey(Now.Date))for(int i=0;i<6;i++){
    bool next=values[0]!=null&&values[0].StartsWith(names[i]+" ");
@@ -873,7 +881,7 @@ partial class Vakit:Form {
    hover=new Point((int)(e.X/scale),(int)(e.Y/scale));
    if(!SystemInformation.HighContrast)optics.Start();
    if(slider>0)SetSlider(hover.X);
-   panel.Cursor=zones.Any(z=>z.Rect.Contains(hover))?Cursors.Hand:Cursors.Default;DrawPanel();};
+   panel.Cursor=zones.Any(z=>z.Rect.Contains(hover))?Cursors.Hand:Cursors.Default;if(!optics.Enabled)DrawPanel();};
   panel.MouseLeave+=(o,e)=>{hover=new Point(-1,-1);optics.Start();DrawPanel();};
   panel.MouseUp+=(o,e)=>{
    if(e.Button!=MouseButtons.Left)return;
@@ -1220,6 +1228,11 @@ partial class Vakit:Form {
  log.AddRange(values);if(values[5]==null)throw new Exception("CPU");
  Palette(bg);RenderPage(0,"test-panel");
  hover=new Point(310,568);glint=1;glintX=310;glintY=568;RenderPage(0,"test-reflection");
+ using(var normal=new Bitmap("test-panel.png"))using(var lit=new Bitmap("test-reflection.png")){
+  int changed=0;
+  for(int yy=554;yy<587;yy+=2)for(int xx=278;xx<425;xx+=2)if(normal.GetPixel(xx,yy)!=lit.GetPixel(xx,yy))changed++;
+  if(changed<80||normal.GetPixel(37,219)!=lit.GetPixel(37,219))throw new Exception("reflection bounds");
+ }
  hover=new Point(-1,-1);glint=0;
  for(int tab=0;tab<5;tab++){ClickPanel(64+80*tab,628);if(page!=tab)throw new Exception("navigation");RenderPage(page,null);}
  RenderPage(1,"test-settings");RenderPage(2,"test-appearance");RenderPage(3,"test-options");
