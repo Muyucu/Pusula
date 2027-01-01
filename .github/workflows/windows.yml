@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Sürüm etiketi (örn. v1.5.0). Yalnızca test için boş bırakın."
+        description: "Sürüm etiketi (örn. v1.6.0). Yalnızca test için boş bırakın."
         type: string
         required: false
   push:
-    branches: [main]
+    branches: [main, update-16]
     tags: ["v*"]
-    paths: [KURULUM.txt, ilceler.txt, Pusula.cs, .github/workflows/windows.yml]
+    paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,7 @@ jobs:
       - name: Compile
         shell: pwsh
         run: |
-          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /target:winexe /r:System.Web.Extensions.dll /r:System.Device.dll /resource:ilceler.txt,ilceler.txt /out:Pusula.exe Pusula.cs
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /target:winexe /r:System.Web.Extensions.dll /r:System.Device.dll /resource:ilceler.txt,ilceler.txt /out:Pusula.exe Pusula.cs Update.cs
           if ($LASTEXITCODE) { throw "Compile failed" }
       - name: Test
         shell: pwsh
@@ -53,6 +53,7 @@ jobs:
             test-appearance.png
             test-options.png
             test-light.png
+            test-update.png
             KURULUM.txt
   publish:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
@@ -76,4 +77,4 @@ jobs:
           $hash = (Get-FileHash Pusula.exe -Algorithm SHA256).Hash
           "$hash  Pusula.exe" | Set-Content SHA256.txt -Encoding ascii
           Compress-Archive -Path Pusula.exe,SHA256.txt,KURULUM.txt -DestinationPath Pusula-Windows.zip
-          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
+          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula.exe Pusula-Windows.zip SHA256.txt test-panel.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png test-update.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
