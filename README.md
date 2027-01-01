@@ -6,8 +6,8 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 
 | Günlük özet | Kartlar ve süreler |
 | --- | --- |
-| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-settings.png) |
-| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-options.png) |
+| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.6.0/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.6.0/test-settings.png) |
+| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.6.0/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.6.0/test-options.png) |
 
 *Görseller otomatik testten alınmıştır. Fiyatlar ve hava durumu örnektir.*
 
@@ -22,9 +22,21 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 
 Uygulama dijital olarak imzalanmamıştır. SHA256.txt dosyası Pusula.exe için doğrulama değerini içerir. Güncellemede klasörü değiştirirsen **Genel → Windows ile başlat** seçeneğini kapatıp yeniden aç.
 
+## Uygulama içinden güncelleme
+
+v1.5 veya daha eski bir sürümden geçiyorsan yukarıdaki kurulum adımlarını bir kez uygula. Pusula.exe adını koru ve uygulamayı yazma iznin olan kalıcı bir klasörde çalıştır.
+
+- **Sürüm** sekmesinde yüklü sürümü görebilir, **Şimdi kontrol et** ile GitHub’a bakabilirsin. Bildirim alanındaki **Güncellemeler** de aynı sayfayı açar.
+- Otomatik kontrol varsayılan olarak açıktır. Uygulama açıldıktan kısa süre sonra, ardından 12 saatte bir son kararlı sürümü sorgular. Bağlantı hatasında 1 saat sonra yeniden dener. Otomatik kontrolü kapatabilirsin.
+- Yeni sürüm varsa **Yükle** düğmesine bas. Uygulama yalnızca bu adımda Pusula.exe dosyasını indirir. Boyut, GitHub’ın yayımladığı SHA-256 değeri ve dosyanın sürümü doğrulanır. Bu denetim bağımsız bir dijital imza sağlamaz.
+- PUSULA aynı klasörde yeniden açılır. Önceki dosya Pusula.exe.previous olarak saklanır. Yeni işlem başlatılamazsa veya açılış onayından önce erken kapanırsa eski dosyaya dönülür. Kurtarma gerekirse uygulamayı kapatıp yedek dosyanın bir kopyasını Pusula.exe adıyla kullanabilirsin.
+- Kart tercihleri, ekran konumu ve görünüm ayarları ayar.ini içinde, il ve ilçe bolge.txt içinde kalır. Güncelleyici önbelleği silmez. GitHub sorgusuna konum veya kişisel ayarlar eklenmez.
+
+[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.6.0/test-update.png)
+
 ## İl ve ilçe seçimi
 
-[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-location.png)
+[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.6.0/test-location.png)
 
 İlk açılışta **Windows ile konumumu bul** düğmesini kullan veya listeden il ve ilçeyi seçip **Uygula** düğmesine bas. Seçimi daha sonra panelde **Konum** düğmesinden ya da bildirim alanında **Konum seç** menüsünden değiştirebilirsin.
 
@@ -79,7 +91,7 @@ Ayarlar ve önbellek yerel olarak `%LOCALAPPDATA%\Pusula` klasörüne, yazılama
 Windows PowerShell ve .NET Framework 4.x ile proje klasöründe çalıştır.
 
 ```powershell
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /target:winexe /r:System.Web.Extensions.dll /r:System.Device.dll /resource:ilceler.txt,ilceler.txt /out:Pusula.exe Pusula.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /target:winexe /r:System.Web.Extensions.dll /r:System.Device.dll /resource:ilceler.txt,ilceler.txt /out:Pusula.exe Pusula.cs Update.cs
 Start-Process .\Pusula.exe -ArgumentList test -Wait
 Get-Content results.txt
 ```
