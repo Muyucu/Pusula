@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Sürüm etiketi (örn. v1.7.2). Yalnızca test için boş bırakın."
+        description: "Sürüm etiketi (örn. v1.7.3). Yalnızca test için boş bırakın."
         type: string
         required: false
   push:
-    branches: [main]
+    branches: [main, panel-170]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -146,8 +146,9 @@ jobs:
           $signal = [Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,"PusulaReady$id")
           $p = Start-Process "$root\Pusula.exe" -WorkingDirectory $root -ArgumentList $id,$hash -PassThru
           if (!$p.WaitForExit(20000) -or $p.ExitCode -ne 0 -or !$signal.WaitOne(30000)) { throw 'Restart failed' }
-          if ((Get-FileHash "$root\Pusula.exe").Hash -ne $hash -or !(Test-Path "$root\Pusula.exe.previous") -or (Get-FileHash "$settings\ayar.ini").Hash -ne $before -or (Get-Content "$settings\bolge.txt")[0] -ne 'konya-karatay') { throw 'Update integrity failed' }
-          Write-Output 'Restart and settings verified'
+          for ($i=0; $i -lt 80 -and ((Test-Path "$root\Pusula.exe.previous") -or (Test-Path "$root\Pusula.$id.update.exe")); $i++) { Start-Sleep -Milliseconds 150 }
+          if ((Get-FileHash "$root\Pusula.exe").Hash -ne $hash -or (Test-Path "$root\Pusula.exe.previous") -or (Test-Path "$root\Pusula.$id.update.exe") -or (Get-FileHash "$settings\ayar.ini").Hash -ne $before -or (Get-Content "$settings\bolge.txt")[0] -ne 'konya-karatay') { throw 'Update integrity failed' }
+          Write-Output 'Restart and settings verified, previous executable and helper removed'
       - name: Sample live endpoints
         shell: pwsh
         run: |
@@ -171,7 +172,7 @@ jobs:
             test-update.png
             KURULUM.txt
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'PUSULA v1.7.2 Windows sürümünü yayımla')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'PUSULA v1.7.3 Windows sürümünü yayımla')
     needs: build
     runs-on: windows-latest
     permissions:
@@ -183,7 +184,7 @@ jobs:
       - name: Publish tested build
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.version || (github.ref == 'refs/heads/main' && 'v1.7.2') || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.version || (github.ref == 'refs/heads/main' && 'v1.7.3') || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid version' }
