@@ -67,7 +67,7 @@ jobs:
       - name: Inspect panel render
         shell: pwsh
         run: |
-          foreach ($page in 'panel','light','settings','update','reflection'){
+          foreach ($page in 'panel','update','reflection'){
             $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$page.png"))
             for($k=0;$k -lt $png.Length;$k+=2400){Write-Output ("render_"+$page+" "+$png.Substring($k,[Math]::Min(2400,$png.Length-$k)))}
           }
