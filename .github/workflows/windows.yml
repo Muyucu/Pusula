@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Sürüm etiketi (örn. v1.6.1). Yalnızca test için boş bırakın."
+        description: "Sürüm etiketi (örn. v1.7.0). Yalnızca test için boş bırakın."
         type: string
         required: false
   push:
-    branches: [main]
+    branches: [main, panel-170]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -103,7 +103,6 @@ jobs:
           if ($p.WaitForExit(150000) -and (Test-Path probe.txt)) { Get-Content probe.txt } else { Write-Warning "Live probe unavailable" }
           exit 0
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
         with:
           name: tested
           path: |
