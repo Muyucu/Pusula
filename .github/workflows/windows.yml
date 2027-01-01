@@ -64,6 +64,59 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
+      - name: Inspect rendered panels
+        shell: pwsh
+        run: |
+          foreach ($page in 'panel','light','options','update','settings'){
+            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$page.png"))
+            for($k=0;$k -lt $png.Length;$k+=2400){Write-Output ("render_"+$page+" "+$png.Substring($k,[Math]::Min(2400,$png.Length-$k)))}
+          }
+      - name: Exercise local panel activation and outside focus
+        shell: pwsh
+        run: |
+          @'
+          using System;
+          using System.Diagnostics;
+          using System.Runtime.InteropServices;
+          using System.Threading;
+          using System.Windows.Forms;
+          class FocusTest {
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
+            [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+            [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+            static IntPtr Panel(){return FindWindow(null,"PUSULA 1.7.0");}
+            static void Wait(Func<bool> predicate,string detail){
+              for(int i=0;i<120;i++){Application.DoEvents();if(predicate())return;Thread.Sleep(50);}
+              throw new Exception(detail);
+            }
+            [STAThread] static int Main(){
+              try{
+                using(var other=new Form()){
+                  other.Text="Focus test";
+                  var first=Process.Start("Pusula.exe");
+                  if(!first.WaitForInputIdle(15000))throw new Exception("First launch");
+                  for(int i=0;i<2;i++){
+                    AllowSetForegroundWindow(first.Id);
+                    var shortcut=Process.Start("Pusula.exe");
+                    if(!shortcut.WaitForExit(5000))throw new Exception("Duplicate instance");
+                    Wait(()=>Panel()!=IntPtr.Zero&&GetForegroundWindow()==Panel(),"Panel activation");
+                    other.Show();other.Activate();SetForegroundWindow(other.Handle);
+                    Wait(()=>GetForegroundWindow()==other.Handle&&Panel()==IntPtr.Zero,"Dismissal");
+                    if(first.HasExited)throw new Exception("Widget exited");
+                  }
+                  Console.WriteLine("Panel launch, outside focus, widget survival and reopen verified");
+                  first.Kill();first.WaitForExit();
+                }
+                return 0;
+              }catch(Exception e){Console.WriteLine(e);return 1;}
+            }
+          }
+          '@ | Set-Content focus.cs
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:focus.exe focus.cs
+          if ($LASTEXITCODE) { throw 'Focus fixture compile failed' }
+          .\focus.exe
+          if ($LASTEXITCODE) { throw 'Focus test failed' }
       - name: Verify restart across processes
         shell: pwsh
         run: |
