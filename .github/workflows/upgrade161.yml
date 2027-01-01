@@ -1,0 +1,76 @@
+name: Pusula UI upgrade test
+on:
+  push:
+    branches: [tray-161]
+    paths: [.github/workflows/upgrade161.yml]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test published Windows applications
+        shell: pwsh
+        run: |
+          $old = 'd9abd8bbf55118de78b0932482f6b3d27e012691e6d9d555a881ac77715388ea'
+          for($i=0;$i -lt 9;$i++) {
+            $latest = Invoke-RestMethod 'https://api.github.com/repos/Muyucu/Pusula/releases/latest'
+            if ($latest.tag_name -eq 'v1.6.1') {break}
+            Start-Sleep -Seconds 10
+          }
+          if ($latest.tag_name -ne 'v1.6.1') { throw "Latest $($latest.tag_name)" }
+          $expected = ($latest.assets | Where-Object name -eq 'Pusula.exe').digest
+          Invoke-WebRequest 'https://github.com/Muyucu/Pusula/releases/download/v1.6.0/Pusula.exe' -OutFile Pusula.exe
+          if ((Get-FileHash .\Pusula.exe).Hash -ne $old) { throw 'Unexpected old build' }
+          $settings = New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\Pusula"
+          @('konya-karatay','False') | Set-Content "$settings\bolge.txt"
+          $prefs = @('10','20','1','True','0,0,0,0,0,0,0,5','True','10,20','4,4,4,4,4,4,4,5','True','False','4','410','83','False','True','True','False')
+          $prefs | Set-Content "$settings\ayar.ini"
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class PanelTest {
+            delegate bool Visit(IntPtr handle, IntPtr unused);
+            [DllImport("user32.dll")] static extern bool EnumWindows(Visit visit, IntPtr unused);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Rect rect);
+            struct Rect {public int X,Y,W,H;}
+            [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr wp,IntPtr lp);
+            public static bool Click(int pid,bool panel,int x,int y){
+              IntPtr target=IntPtr.Zero; double scale=1;
+              EnumWindows((h,l)=>{
+                int id;Rect r; GetWindowThreadProcessId(h,out id);
+                if(id==pid && IsWindowVisible(h) && GetClientRect(h,out r) && r.W>100 && Math.Abs((double)r.H/r.W-(panel?664.0/448:34.0/246))<0.03){
+                  target=h;scale=r.W/(panel?448.0:246);return false;
+                }
+                return true;
+              },IntPtr.Zero);
+              if(target==IntPtr.Zero)return false;
+              IntPtr pt=(IntPtr)(((int)(y*scale)<<16)+(int)(x*scale));
+              SendMessage(target,513,(IntPtr)1,pt);SendMessage(target,514,IntPtr.Zero,pt);
+              return true;
+            }
+          }
+          '@
+          $p = Start-Process .\Pusula.exe -PassThru
+          Start-Sleep -Seconds 3
+          if (![PanelTest]::Click($p.Id,$false,100,15)) {throw 'Missing v1.6.0 widget'}
+          Start-Sleep -Seconds 1
+          if (![PanelTest]::Click($p.Id,$true,378,86)) {throw 'Missing v1.6.0 panel'}
+          Start-Sleep -Milliseconds 500
+          [PanelTest]::Click($p.Id,$true,100,295)
+          Start-Sleep -Seconds 6
+          [PanelTest]::Click($p.Id,$true,305,295)
+          if (!$p.WaitForExit(45000)) { throw 'Update did not exit old application' }
+          Start-Sleep -Seconds 5
+          if ((Get-FileHash .\Pusula.exe.previous).Hash -ne $old) {throw 'Backup mismatch'}
+          if ("sha256:$((Get-FileHash .\Pusula.exe).Hash)" -ne $expected) {throw 'New build mismatch'}
+          $new = Get-Process Pusula | Where-Object Path -eq "$PWD\Pusula.exe"
+          if (!$new -or $new.Id -eq $p.Id) {throw 'No new process'}
+          if ((Get-Content "$settings\ayar.ini") -join '|' -ne ($prefs -join '|') -or (Get-Content "$settings\bolge.txt")[0] -ne 'konya-karatay') { throw 'Preferences changed' }
+          if (![PanelTest]::Click($new.Id,$true,361,33)) {throw 'New panel not visible'}
+          Start-Sleep -Seconds 1
+          if ($new.HasExited -or (Get-Content "$settings\ayar.ini")[17] -ne 'True') {throw 'Tray did not persist'}
+          Write-Output 'PASS v1.6.0 to v1.6.1 via panel, restart, settings and hide to tray'
