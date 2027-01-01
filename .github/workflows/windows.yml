@@ -7,7 +7,7 @@ on:
         type: string
         required: false
   push:
-    branches: [main, panel-170]
+    branches: [main]
     tags: ["v*"]
     paths: [KURULUM.txt, ilceler.txt, Pusula.cs, Update.cs, .github/workflows/windows.yml]
 permissions:
@@ -64,13 +64,6 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
-      - name: Inspect panel render
-        shell: pwsh
-        run: |
-          foreach ($page in 'panel','update','reflection'){
-            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/test-$page.png"))
-            for($k=0;$k -lt $png.Length;$k+=2400){Write-Output ("render_"+$page+" "+$png.Substring($k,[Math]::Min(2400,$png.Length-$k)))}
-          }
       - name: Exercise local panel activation and outside focus
         shell: pwsh
         run: |
@@ -174,6 +167,7 @@ jobs:
             test-welcome.png
             test-cards.png
             test-panel.png
+            test-reflection.png
             test-settings.png
             test-location.png
             test-appearance.png
@@ -211,7 +205,7 @@ jobs:
             return $ids
           }
           $priorIds = @(Get-PublishedReleaseIds)
-          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula.exe Pusula-Windows.zip SHA256.txt update.json test-welcome.png test-cards.png test-panel.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png test-update.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
+          gh release create "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" Pusula.exe Pusula-Windows.zip SHA256.txt update.json test-welcome.png test-cards.png test-panel.png test-reflection.png test-settings.png test-location.png test-appearance.png test-options.png test-light.png test-update.png --target "$env:GITHUB_SHA" --title "PUSULA $env:RELEASE_TAG | Windows" --notes-file KURULUM.txt
           if ($LASTEXITCODE) { throw "Publish failed" }
           gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern 'Pusula.exe' --pattern 'Pusula-Windows.zip' --pattern 'SHA256.txt' --dir verify
           if ($LASTEXITCODE) { throw "Release download failed" }
