@@ -6,8 +6,10 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 
 | Günlük özet | Kartlar ve süreler |
 | --- | --- |
-| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-settings.png) |
-| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-options.png) |
+| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-settings.png) |
+| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-options.png) |
+
+Panelin altındaki simgelerle Özet, Kartlar, Görünüm, Genel ve Sürüm arasında geçiş yapabilirsin. Düğmelerdeki ışık imleci izler. Cam efekti Pusula’nın kendi çizdiği arka planı kullanır. [Yansımayı gör](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-reflection.png) · [Açık tema](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-light.png)
 
 *Görseller otomatik testten alınmıştır. Fiyatlar ve hava durumu örnektir.*
 
@@ -33,15 +35,15 @@ v1.5 veya daha eski bir sürümden geçiyorsan yukarıdaki kurulum adımlarını
 - PUSULA aynı klasörde yeniden açılır. v1.7.3 ile birlikte **Pusula.exe.previous** yalnızca güncelleme sırasında geçici olarak tutulur. Yeni sürüm açılışını doğrulayınca eski uygulama dosyası silinir. Açılış onayı gelmezse yedek korunur veya eski sürüme dönülür. Kişisel ayarlar, konum ve indirdiğin ZIP dosyaları silinmez.
 - Kart tercihleri, ekran konumu ve görünüm ayarları ayar.ini içinde, il ve ilçe bolge.txt içinde kalır. Güncelleyici önbelleği silmez. GitHub sorgusuna konum veya kişisel ayarlar eklenmez.
 
-[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-update.png)
+[Sürüm paneli](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-update.png)
 
 ## İl ve ilçe seçimi
 
-[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-location.png)
+[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-location.png)
 
 Uygulama açılışta konum sormaz. Saat, pil, sistem, döviz ve altın kartları konum olmadan kullanılabilir. **Konum** düğmesiyle il ve ilçeyi elle belirle veya **Windows ile konumumu bul** seçeneğini kullan. Namaz, hava ve yakıt kartları konum seçilince devreye girer. Üçü de kapalıysa otomatik konum sorgusu durur.
 
-[Konumsuz özet](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-welcome.png) · [Kart durumları](https://github.com/Muyucu/Pusula/releases/download/v1.7.3/test-cards.png)
+[Konumsuz özet](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-welcome.png) · [Kart durumları](https://github.com/Muyucu/Pusula/releases/download/v1.8.0/test-cards.png)
 
 - **Otomatik mod** Windows izin veriyorsa yaklaşık 15 dakikada bir en yakın ilçe merkezini hesaplar. İdari sınırları kontrol etmez. İlçe sınırında ve kırsalda öneriyi doğrula.
 - **Elle seçim** il veya ilçeyi değiştirdiğinde otomatik takibi kapatır. Liste internet olmadan da açılır. Önbellek bölge bazında tutulur. İlçede Petrol Ofisi verisi yoksa başka bir şehrin fiyatı gösterilmez.
@@ -53,7 +55,7 @@ Uygulama açılışta konum sormaz. Saat, pil, sistem, döviz ve altın kartlar�
 
 - **Canlı gösterge** için kutuyu görev çubuğunda boş bir alanın hizasına taşı. **Genel → Görev çubuğuna sabitle** seçeneği kutuyu aynı ekranda çubuğa hizalar. **Çubuktan ayır** önceki serbest konumu geri getirir. Sağ tık menüsünde de aynı komut bulunur.
 - Gösterge çubuğun üstünde durur. Windows diğer simgeler için yer ayırmadığından kalabalık bir alanda önce kutuyu ayırıp boş bir yere taşı. Çubuk gizliyse veya dar gelirse kutu çalışma alanının alt kenarında kalır.
-- **Uygulama simgesi** için Pusula.exe dosyasına sağ tıklayıp gerekirse **Daha fazla seçenek göster → Görev çubuğuna sabitle** seç. Uygulama açıkken sabit simgeye basarsan mevcut panel öne gelir.
+- Panel açıldığında Windows görev çubuğunda ayrı bir düğme oluşmaz. Göstergeye veya saatin yanındaki Pusula simgesine tıklayarak panele ulaşabilirsin. Windows’a önceden sabitlediğin kısayollar ayrı kalır.
 - Başka bir uygulamaya geçince panel kapanır. Gösterge ve seçtiğin ayarlar kalır. **Esc** de paneli kapatır. Sekmeler arasında yön tuşlarıyla, denetimler arasında **Tab** ve **Shift+Tab** ile gezinebilirsin. Seçim için **Enter** veya **Boşluk** kullan.
 
 ## Bildirim alanı
