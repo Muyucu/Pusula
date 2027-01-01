@@ -189,15 +189,22 @@ partial class Vakit {
   if(apiPause>DateTime.UtcNow)Txt(g,"Tekrar deneyebilirsin  ·  "+apiPause.ToLocalTime().ToString("dd MMM HH:mm:ss",tr),36,253,375,19,accent,12,true);
   ButtonAt(g,checking?"Kontrol ediliyor…":apiPause>DateTime.UtcNow?"Sınır doldu":"Şimdi kontrol et",36,276,170,38,checking||installing||apiPause>DateTime.UtcNow?null:(Action)(()=>CheckRelease()));
   ButtonAt(g,installing?"İndiriliyor…":upgrade==null?"Güncelle":VersionTag(upgrade.build)+" yükle",214,276,198,38,upgrade==null||installing||checking?null:(Action)Install,upgrade!=null&&!checking&&!installing);
-  Txt(g,"Güncelleme nasıl yapılır?",20,365,408,29,fg,16,true);
-  Txt(g,"Sürüm sorgusu için Şimdi kontrol et’e bas.",20,406,408,24,muted,13);
-  Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,436,408,24,muted,13);
-  Txt(g,"Dosya doğrulanır ve PUSULA yeniden başlar.",20,466,408,24,muted,13);
-  Txt(g,"Kartların, konumun ve görünüm ayarların korunur.",20,496,408,24,muted,13);
-  Txt(g,"T A S A R I M   /   P U S U L A",241,550,186,18,muted,10,false,true);
-  using(var signature=new Font("Georgia",D(17),FontStyle.Italic,GraphicsUnit.Pixel))
-   TextRenderer.DrawText(g,"Mücahit",signature,Box(241,566,186,26),fg,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding);
-  ButtonAt(g,"GitHub’da sürümleri gör",20,555,211,35,()=>{try{Process.Start(Releases);}catch{}});
+  Txt(g,"Güncelleme adımları",20,348,408,35,fg,18,true);
+  Glass(g,card,20,391,408,137,22);
+  string[] steps={"Yeni sürümü istediğin zaman kontrol et.","İndirmek için sürüm numarasına bas.","Doğrulamadan sonra Pusula yeniden açılır."};
+  for(int i=0;i<3;i++){
+   int y=397+i*41;
+   if(i>0)Rule(g,y);
+   Fill(g,tint,34,y+8,25,25,13);
+   Txt(g,(i+1).ToString(),34,y+8,25,25,accent,12,true,true);
+   Txt(g,steps[i],72,y,346,41,fg,13);
+  }
+  Txt(g,"T A S A R I M",254,542,173,17,muted,10,false,true);
+  using(var signature=new Font("Georgia",D(19),FontStyle.Italic,GraphicsUnit.Pixel))
+  using(var ink=new SolidBrush(fg))
+  using(var center=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
+   g.DrawString("Mücahit",signature,ink,Box(254,559,173,31),center);
+   ButtonAt(g,"GitHub’da sürümleri gör",20,555,211,35,()=>{try{Process.Start(Releases);}catch{}});
  }
  async void CheckRelease(){
   if(testing||checking||installing)return;
