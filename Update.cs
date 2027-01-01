@@ -129,7 +129,8 @@ partial class Vakit {
   try{using(var signal=System.Threading.EventWaitHandle.OpenExisting(ReadyName(id)))signal.Set();}catch{}
   Task.Run(()=>{for(int i=0;i<25&&File.Exists(HelperPath(id));i++){System.Threading.Thread.Sleep(400);RemoveTemp(HelperPath(id));}});
  }
- static void Swap(string file,string helper,string hash,Func<bool> start){
+ static void Swap(string file,string helper,string hash,Func<bool> start,Func<bool> confirmed){
+
   string backup=file+".previous",stage=helper+".stage";
   try{
    File.Copy(helper,stage);
@@ -137,6 +138,12 @@ partial class Vakit {
    File.Replace(stage,file,backup);
    try{if(!start())throw new IOException();}
    catch{File.Replace(backup,file,null);throw;}
+   // Keep rollback available if launch timed out without a positive startup signal.
+   if(confirmed()){
+    for(int attempt=0;attempt<10&&File.Exists(backup);attempt++){
+     RemoveTemp(backup);if(File.Exists(backup))System.Threading.Thread.Sleep(200);
+    }
+   }
   }finally{RemoveTemp(stage);}
  }
  static void ApplyUpgrade(string[] args){
@@ -158,7 +165,7 @@ partial class Vakit {
       for(int i=0;i<100;i++){if(ready.WaitOne(200))return true;if(child.HasExited)return false;}
       return !child.HasExited;
      }
-    });
+    },()=>ready.WaitOne(0));
    }
   }catch{
    try{Launch(file,"--restored "+id);}catch{}
@@ -269,11 +276,15 @@ partial class Vakit {
    PersistSettings();PersistSettings();
    var settings=File.ReadAllText(dir+"ayar.ini");
    var local=dir+"fixture.exe";File.Copy(candidate,local);
-   try{Swap(path,local,"bad",()=>true);throw new Exception("digest");}catch(InvalidDataException){}
-   try{Swap(path,local,hash,()=>false);throw new Exception("rollback");}catch(IOException){}
+   try{Swap(path,local,"bad",()=>true,()=>true);throw new Exception("digest");}catch(InvalidDataException){}
+   try{Swap(path,local,hash,()=>false,()=>false);throw new Exception("rollback");}catch(IOException){}
    if(File.ReadAllText(path)!="old")throw new Exception("restore");
-   Swap(path,local,hash,()=>true);
-   if(Digest(path)!=hash||File.ReadAllText(path+".previous")!="old"||File.ReadAllText(dir+"ayar.ini")!=settings||File.ReadAllText(dir+"bolge.txt")!="konya-karatay")throw new Exception("settings");
+   Swap(path,local,hash,()=>true,()=>false);
+   if(File.ReadAllText(path+".previous")!="old")throw new Exception("missing unconfirmed rollback");
+   File.Replace(path+".previous",path,null);
+   Swap(path,local,hash,()=>true,()=>true);
+   log.Add("Unconfirmed restart keeps backup, confirmed restart cleanup tested");
+   if(Digest(path)!=hash||File.Exists(path+".previous")||File.ReadAllText(dir+"ayar.ini")!=settings||File.ReadAllText(dir+"bolge.txt")!="konya-karatay")throw new Exception("settings");
    var legacy=File.ReadAllLines(dir+"ayar.ini");legacy[16]="True";Restore(legacy);
    if(Snapshot()[16]!="False"||!Snapshot().Skip(17).SequenceEqual(legacy.Skip(17)))throw new Exception("manual updates only");
    log.Add("Manual only, legacy automatic preference ignored, tray and dock preserved OK");
