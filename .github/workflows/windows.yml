@@ -34,6 +34,38 @@ jobs:
           if (!$p.WaitForExit(45000)) { throw "Test timeout" }
           Get-Content results.txt
           if ((Get-Content results.txt -Tail 1) -ne 'PASS') { throw "Test failed" }
+      - name: Verify restart across processes
+        shell: pwsh
+        run: |
+          $root = New-Item -ItemType Directory -Path "$PWD/restart"
+          $settings = New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\Pusula"
+          @('konya-karatay','False') | Set-Content "$settings\bolge.txt"
+          @('10','20','1','True','0,0,0,0,0,0,0,5','True','10,20','4,4,4,4,4,4,4,5','True','False','4','410','83','False','True','True','False') | Set-Content "$settings\ayar.ini"
+          $before = (Get-FileHash "$settings\ayar.ini").Hash
+          $id = [guid]::NewGuid().ToString('N')
+          $hash = (Get-FileHash .\Pusula.exe).Hash.ToLowerInvariant()
+          Copy-Item .\Pusula.exe "$root\Pusula.$id.update.exe"
+          @'
+          using System;
+          using System.Diagnostics;
+          using System.Threading;
+          [assembly:System.Reflection.AssemblyVersion("1.5.0.0")]
+          class Prior {
+           static int Main(string[] args){
+            using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,"PusulaReady"+args[0]+"Parent")){
+             Process.Start("Pusula."+args[0]+".update.exe","--apply "+args[0]+" "+Process.GetCurrentProcess().Id+" "+args[1]);
+             return ready.WaitOne(15000)?0:1;
+            }
+           }
+          }
+          '@ | Set-Content "$root\prior.cs"
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$root\Pusula.exe" "$root\prior.cs"
+          if ($LASTEXITCODE) { throw 'Fixture failed' }
+          $signal = [Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,"PusulaReady$id")
+          $p = Start-Process "$root\Pusula.exe" -WorkingDirectory $root -ArgumentList $id,$hash -PassThru
+          if (!$p.WaitForExit(20000) -or $p.ExitCode -ne 0 -or !$signal.WaitOne(30000)) { throw 'Restart failed' }
+          if ((Get-FileHash "$root\Pusula.exe").Hash -ne $hash -or !(Test-Path "$root\Pusula.exe.previous") -or (Get-FileHash "$settings\ayar.ini").Hash -ne $before -or (Get-Content "$settings\bolge.txt")[0] -ne 'konya-karatay') { throw 'Update integrity failed' }
+          Write-Output 'Restart and settings verified'
       - name: Sample live endpoints
         shell: pwsh
         run: |
