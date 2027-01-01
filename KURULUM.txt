@@ -1,0 +1,7 @@
+## Kurulum
+
+1. Pusula-Windows.zip dosyasını indirin.
+2. Eski sürüm açıksa Windows bildirim alanındaki Pusula simgesine sağ tıklayın ve Çıkış’ı seçin.
+3. ZIP dosyasına sağ tıklayıp Tümünü ayıkla’yı seçin.
+4. Ayıklanan klasörde Pusula.exe dosyasını çalıştırın.
+5. İlk açılışta otomatik konumu kullanın veya il ve ilçenizi seçip Uygula’ya tıklayın.
