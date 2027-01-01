@@ -13,9 +13,9 @@ using Microsoft.Win32;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
 [assembly: System.Reflection.AssemblyProduct("PUSULA")]
-class Vakit:Form {
+partial class Vakit:Form {
  const string seed=@"2027-01-01 06:32 07:59 12:58 15:27 17:48 19:10
 2027-01-02 06:32 07:59 12:59 15:28 17:49 19:10
 2027-01-03 06:32 07:59 12:59 15:29 17:50 19:11
@@ -129,7 +129,7 @@ class Vakit:Form {
  JavaScriptSerializer json=new JavaScriptSerializer();
  static string Clean(string s){return Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(s,"<[^>]*>"," ")) ,@"\s+"," ").Trim();}
  static string Get(string address){
- var req=(HttpWebRequest)WebRequest.Create(address);req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pusula/1.5";req.AutomaticDecompression=DecompressionMethods.GZip;
+ var req=(HttpWebRequest)WebRequest.Create(address);req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pusula/1.6";req.AutomaticDecompression=DecompressionMethods.GZip;
  using(var res=req.GetResponse())using(var sr=new StreamReader(res.GetResponseStream()))return sr.ReadToEnd();}
  static string Price(object v){
  string str=Convert.ToString(v,CultureInfo.InvariantCulture);
@@ -197,6 +197,7 @@ class Vakit:Form {
  bool Stale(int i){int f=src[i];if(f==2&&data[2]!=null){DateTime quote;var fields=data[2].Split('|');if(fields.Length>2&&DateTime.TryParse(fields[2],tr,DateTimeStyles.None,out quote)&&(Now-quote).TotalHours>2)return true;}return f>=0&&(failed[f]||Now>=due[f]||f==3&&data[3]!=null&&!data[3].EndsWith(Now.ToString("dd.MM.yyyy",tr)));}
  bool Ready(int i){return seconds[i]>0&&values[i]!=null;}
  void Tick(){
+ if(!testing&&checkAutomatically&&DateTime.UtcNow>=checkAt)CheckRelease(false);
  var n=Now;
  if(n>=themeTime){Theme();themeTime=n.AddSeconds(20);}
  if(seconds[5]>0||seconds[6]>0)SystemInfo();string b;string a=Next(n,out b);
@@ -252,7 +253,7 @@ class Vakit:Form {
  int style=1, speed=340, alpha=94, direction=1, wheelDelta, page, slider;
  bool adapt=true, showBar=true, scrollCards=true;
  readonly string[] effects={"Düz","Yumuşak","Yatay","Dikey","Küp"};
- readonly string[] tabs={"Özet","Kartlar","Görünüm","Genel"};
+ readonly string[] tabs={"Özet","Kartlar","Görünüm","Genel","Sürüm"};
  Color stripBg,stripText;
  Point hover=new Point(-1,-1);
  Stopwatch colorDelay=Stopwatch.StartNew();DateTime nextColor;
@@ -405,15 +406,15 @@ class Vakit:Form {
   ButtonAt(g,"Konum",287,19,88,31,Choose);
   ButtonAt(g,"×",394,19,34,31,()=>{if(panel!=null)panel.Close();});
   Fill(g,card,20,67,408,43,12);
-  for(int k=0;k<4;k++){int i=k,x=24+100*i;
-   if(page==i||Over(x,71,100,35))Fill(g,page==i?tint:soft,x,71,100,35,9);
-   Txt(g,tabs[i],x,71,100,35,page==i?accent:muted,13,true,true);
-   Target(g,x,71,100,35,tabs[i],()=>SetPage(i));}
-  if(page==0)Summary(g);else if(page==1)Cards(g);else if(page==2)Appearance(g);else Options(g);
+  for(int k=0;k<5;k++){int i=k,x=24+80*i;
+   if(page==i||Over(x,71,80,35))Fill(g,page==i?tint:soft,x,71,80,35,9);
+   Txt(g,i==4&&upgrade!=null?"Sürüm •":tabs[i],x,71,80,35,page==i?accent:muted,13,true,true);
+   Target(g,x,71,80,35,tabs[i],()=>SetPage(i));}
+  if(page==0)Summary(g);else if(page==1)Cards(g);else if(page==2)Appearance(g);else if(page==3)Options(g);else Updates(g);
   Rule(g,604);
   ButtonAt(g,"★  Bizi değerlendir",20,617,148,32,Review,false,true);
   if(page==0){ButtonAt(g,"Kaynaklar",178,617,104,32,Sources);ButtonAt(g,"Şimdi yenile",292,617,136,32,RefreshNow,true);}
-  else{Txt(g,"v1.5.0",180,617,85,32,muted,12,false,true);
+  else{Txt(g,"v1.6.0",180,617,85,32,muted,12,false,true);
    ButtonAt(g,"Bitti",292,617,136,32,()=>{if(panel!=null)panel.Close();},true);}
  }
  void Summary(Graphics g){
@@ -522,7 +523,7 @@ class Vakit:Form {
  void Open(bool options){
   if(panel!=null){if(options&&page!=1)SetPage(1);else panel.Close();return;}
   SetPage(options?1:0);hover=new Point(-1,-1);
-  panel=new Sheet{Text="PUSULA 1.5",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=bg,KeyPreview=true};
+  panel=new Sheet{Text="PUSULA 1.6",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,ShowInTaskbar=false,TopMost=true,BackColor=bg,KeyPreview=true};
   panel.ClientSize=new Size(D(448),D(664));PlacePanel();
   using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
    int w=panel.Width,h=panel.Height,r=D(30);
@@ -548,7 +549,7 @@ class Vakit:Form {
    if(zones.Count==0)return;
    if(e.KeyCode==Keys.Tab){focus=(focus+(e.Shift?-1:1)+zones.Count)%zones.Count;DrawPanel();e.SuppressKeyPress=true;}
    if(e.KeyCode==Keys.Enter&&focus>=0&&focus<zones.Count){e.SuppressKeyPress=true;InvokeZone(zones[focus]);}
-   if(e.KeyCode==Keys.Left||e.KeyCode==Keys.Right)SetPage((page+(e.KeyCode==Keys.Left?3:1))%4);};
+   if(e.KeyCode==Keys.Left||e.KeyCode==Keys.Right)SetPage((page+(e.KeyCode==Keys.Left?4:1))%5);};
   panel.FormClosed+=(o,e)=>{previewTimer.Stop();preview.Reset();slider=0;panel=null;};panel.Show(this);}
 
  void Home(){var s=Screen.PrimaryScreen;int h=s.Bounds.Bottom-s.WorkingArea.Bottom;
@@ -589,8 +590,8 @@ class Vakit:Form {
  double y=(Top-from.Top)/(double)Math.Max(1,from.Height-Height);
  Location=ClampBox(new Point(to.Left+(int)Math.Round(x*(to.Width-Width)),to.Top+(int)Math.Round(y*(to.Height-Height))),Size,to);Sample();
  Save();PlacePanel();DrawPanel();}
- string[] Snapshot(){return new[]{Left+"",Top+"",mode+"",auto+"",string.Join(",",seconds),locked+"",target.HasValue?target.Value.X+","+target.Value.Y:"",string.Join(",",durations),motion+"",hideFull+"",style+"",speed+"",alpha+"",adapt+"",showBar+"",scrollCards+""};}
- void Save(){if(testing)return;try{File.WriteAllLines(dir+"ayar.ini",Snapshot());}catch{}}
+ string[] Snapshot(){return new[]{Left+"",Top+"",mode+"",auto+"",string.Join(",",seconds),locked+"",target.HasValue?target.Value.X+","+target.Value.Y:"",string.Join(",",durations),motion+"",hideFull+"",style+"",speed+"",alpha+"",adapt+"",showBar+"",scrollCards+"",checkAutomatically+""};}
+ void Save(){if(testing)return;try{PersistSettings();}catch{}}
  void Restore(string[] p){
  Location=Fit(new Point(int.Parse(p[0]),int.Parse(p[1])));
  mode=Math.Max(0,Math.Min(2,int.Parse(p[2])));auto=bool.Parse(p[3]);
@@ -601,7 +602,8 @@ class Vakit:Form {
  var times=p[7].Split(',').Select(x=>int.Parse(x)).ToArray();
  if(times.Length==8&&times.All(x=>x>=2&&x<=60))durations=times;
  if(p.Length>=10){motion=bool.Parse(p[8]);hideFull=bool.Parse(p[9]);}
- if(p.Length>=16){style=Math.Min(4,Math.Max(1,int.Parse(p[10])));speed=Math.Min(700,Math.Max(150,int.Parse(p[11])));alpha=Math.Min(100,Math.Max(40,int.Parse(p[12])));adapt=bool.Parse(p[13]);showBar=bool.Parse(p[14]);scrollCards=bool.Parse(p[15]);}}
+ if(p.Length>=16){style=Math.Min(4,Math.Max(1,int.Parse(p[10])));speed=Math.Min(700,Math.Max(150,int.Parse(p[11])));alpha=Math.Min(100,Math.Max(40,int.Parse(p[12])));adapt=bool.Parse(p[13]);showBar=bool.Parse(p[14]);scrollCards=bool.Parse(p[15]);}
+ if(p.Length>=17)checkAutomatically=bool.Parse(p[16]);}
 
  public Vakit(bool test){
  testing=test;simulation=test;
@@ -610,13 +612,13 @@ class Vakit:Form {
  FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;StartPosition=FormStartPosition.Manual;
  using(var g=CreateGraphics())scale=Math.Min(g.DpiX/96f,Screen.AllScreens.Min(m=>m.WorkingArea.Height)/676f);
  Size=new Size(D(246),D(34));Home();
- if(!test)try{Restore(File.ReadAllLines(dir+"ayar.ini"));}catch{}
+ if(!test)try{Restore(File.ReadAllLines(dir+"ayar.ini"));}catch{try{Restore(File.ReadAllLines(dir+"ayar.ini.bak"));}catch{}}
  try{started=Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Pusula",null)!=null;}catch{}
  progress.Interval=20;progress.Tick+=(o,e)=>Frame();
  Theme();Palette(bg);anim.Interval=16;anim.Tick+=(o,e)=>{if(sw.ElapsedMilliseconds>=speed)EndMotion();Invalidate();};
  previewTimer.Interval=16;previewTimer.Tick+=(o,e)=>{if(preview.ElapsedMilliseconds>=speed){previewTimer.Stop();preview.Reset();}if(panel!=null)panel.Invalidate(Box(20,122,408,92));};
   if(!test){
- var tray=new NotifyIcon{Text="PUSULA 1.5 • Türkiye",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,Visible=true};
+ var tray=new NotifyIcon{Text="PUSULA 1.6 • Türkiye",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,Visible=true};
  var ctx=new ContextMenuStrip();ctx.Items.Add("Konum seç",null,(o,e)=>Choose());ctx.Items.Add("Özet",null,(o,e)=>Open(false));ctx.Items.Add("Ayarlar",null,(o,e)=>Open(true));ctx.Items.Add("Tümünü aç",null,(o,e)=>AllCards(true));ctx.Items.Add("Tümünü kapat",null,(o,e)=>AllCards(false));
  ctx.Items.Add(new ToolStripSeparator());
  var toggle=ctx.Items.Add("Kilitle",null,(o,e)=>ToggleLock());
@@ -635,6 +637,8 @@ class Vakit:Form {
  var option=new ToolStripMenuItem(label);option.Checked=Screen.FromRectangle(Bounds).DeviceName==dest.DeviceName;
  option.Click+=(sender,args)=>MoveToScreen(dest);move.DropDownItems.Add(option);}
  ma.Checked=motion;hf.Checked=hideFull;toggle.Text=locked?"Kilidi aç":"Kilitle";savePoint.Text=target.HasValue?"Noktayı değiştir":"Burayı kaydet";jump.Enabled=target.HasValue;};
+ notice=tray;tray.BalloonTipClicked+=(o,e)=>UpdatePage();
+ ctx.Items.Add("Güncellemeler",null,(o,e)=>UpdatePage());
  ctx.Items.Add("Bizi değerlendir",null,(o,e)=>Review());
  ctx.Items.Add("Çıkış",null,(o,e)=>Close());
  tray.ContextMenuStrip=ctx;tray.MouseClick+=(o,e)=>{if(e.Button==MouseButtons.Left)Open(false);};
@@ -737,7 +741,7 @@ class Vakit:Form {
   choosing=true;requestNo++;locating=false;
   if(panel!=null)panel.Close();
   using(var f=new Form()){
-   f.Text="PUSULA 1.5  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
+   f.Text="PUSULA 1.6  •  Konum";f.TopMost=true;f.StartPosition=FormStartPosition.CenterParent;
    f.FormBorderStyle=FormBorderStyle.FixedDialog;f.MaximizeBox=false;f.MinimizeBox=false;
    f.Font=new Font("Segoe UI",10);f.BackColor=bg;f.ForeColor=fg;f.ClientSize=new Size(D(456),D(428));
    var title=new Label{Text="İl ve ilçe seçimi",Bounds=Box(22,19,405,34),Font=new Font("Segoe UI",14,FontStyle.Bold),ForeColor=accent};
@@ -799,6 +803,7 @@ class Vakit:Form {
     catch(Exception ex){results.Add(k+" feed "+i+" unavailable "+ex.GetType().Name+" "+ex.Message);}
    }
   }
+  try{Latest();results.Add("GitHub releases OK");}catch(Exception ex){results.Add("GitHub unavailable "+ex.Message);}
   File.WriteAllLines("probe.txt",results);}
  
  void RenderPage(int index,string name){
@@ -879,9 +884,16 @@ class Vakit:Form {
  Choose();log.Add("Location dialog / simulated permission denial / manual city switch OK");
  log.Add("81 provinces, 973 locations, routing, isolation, accuracy OK");log.Add("lock / go / change / restore / all / individual OK");
 
+ UpdateTest(log);
  File.WriteAllLines("results.txt",log.Concat(new[]{"PASS"}));}
  [STAThread]static void Main(string[] args){
  SetProcessDPIAware();Application.EnableVisualStyles();ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
  if(args.Length>0&&args[0]=="probe"){new Vakit(true).Probe();return;}
  if(args.Length>0&&args[0]=="test"){try{new Vakit(true).Test();}catch(Exception ex){File.WriteAllText("results.txt",ex.ToString());}return;}
- bool fresh;using(var mutex=new System.Threading.Mutex(true,"PusulaKonya1",out fresh)){if(fresh)Application.Run(new Vakit(false));else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.5");}}}
+ if(args.Length>0&&args[0]=="--apply"){ApplyUpgrade(args);return;}
+ bool fresh;using(var mutex=new System.Threading.Mutex(true,"PusulaKonya1",out fresh)){if(fresh){
+  var app=new Vakit(false);
+  if(args.Length==2&&(args[0]=="--updated"||args[0]=="--restored")&&ValidId(args[1]))
+   app.Shown+=(sender,e)=>{ConfirmStart(args[1]);app.updateInfo=args[0]=="--updated"?"Güncelleme tamamlandı":"Önceki sürüme dönüldü";app.UpdatePage();};
+  Application.Run(app);
+ }else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.6");}}}
