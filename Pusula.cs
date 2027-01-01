@@ -222,7 +222,7 @@ class Vakit:Form {
  Rectangle r;var s=Screen.FromRectangle(Bounds).Bounds;
  IntPtr win=GetForegroundWindow();
  bool full=win!=IntPtr.Zero&&win!=GetShellWindow()&&GetWindowRect(win,out r)&&r.X<=s.Left&&r.Y<=s.Top&&r.Width>=s.Right&&r.Height>=s.Bottom;
- if(!drag){if(seconds.All(x=>x==0)||(hideFull&&full&&panel==null)){if(Opacity!=0)Opacity=0;}else{if(Opacity!=1)Opacity=1;if(!choosing&&panel==null)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,19);}}}
+ if(!drag){if(seconds.All(x=>x==0)||(hideFull&&full&&panel==null)){if(Opacity!=0)Opacity=0;}else{if(Opacity!=1)Opacity=1;if(!testing&&!choosing&&panel==null)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,19);}}}
  [DllImport("user32.dll")]static extern IntPtr GetShellWindow();
 
  int D(float x){return (int)Math.Round(x*scale);}
@@ -245,6 +245,7 @@ class Vakit:Form {
  if(i==3)t="Gram   "+t;
  if(i==1&&place!=null)t=(place.town=="Merkez"?place.city:place.town)+"  "+t;
  if(i==0&&place!=null&&place.central)t="İl • "+t;
+ if(unverified&&(i==0||i==1||i==4))t="~ "+t;
  Txt(g,t,36,y,190,34,fg,t.Length>24?11:13,true);
  Txt(g,Stale(i)?"•":locked?"▪":"›",226,y,15,34,Stale(i)?Color.DarkOrange:muted,17,true,true);}
  protected override void OnPaint(PaintEventArgs e){
@@ -520,7 +521,7 @@ class Vakit:Form {
  string PlaceLabel(){
   return (place==null?"İl ve ilçe seç":place.Label)+(locating?" · Aranıyor":!locate?"":unverified?" · Son kayıt":" · Yaklaşık");}
  void Choose(){
-  if(choosing||testing)return;
+  if(choosing)return;
   choosing=true;requestNo++;locating=false;
   if(panel!=null)panel.Close();
   using(var f=new Form()){
@@ -549,17 +550,44 @@ class Vakit:Form {
    if(unverified)status.Text="Konum doğrulanamadı. Windows konum iznini kontrol et veya elle seç.";
    detect.Click+=async(o,e)=>{
     detect.Enabled=cities.Enabled=towns.Enabled=track.Enabled=save.Enabled=false;status.Text="Windows konumu aranıyor…";
-    var found=await Task.Run(()=>WindowsFix());
+    var found=testing?null:await Task.Run(()=>WindowsFix());
     if(f.IsDisposed||!f.Visible)return;
     detect.Enabled=cities.Enabled=towns.Enabled=track.Enabled=true;
     if(found==null){track.Checked=false;save.Enabled=candidate!=null;status.Text="Konum alınamadı. Windows konum iznini kontrol et veya elle seç.";return;}
     filling=true;cities.SelectedItem=found.city;towns.SelectedItem=found.town;track.Checked=true;filling=false;show();
     status.Text="Yaklaşık • "+status.Text;};
+   string failure=null;
+   if(testing)f.Shown+=(sender,args)=>{
+    try{
+     detect.PerformClick();
+     if(track.Checked||!status.Text.Contains("alınamadı"))throw new Exception("denied");
+     cities.SelectedItem="İstanbul";towns.SelectedItem="Kadıköy";
+     if(candidate==null||candidate.key!="istanbul-kadikoy"||!save.Enabled)throw new Exception("manual");
+     track.Checked=true;cities.SelectedItem="Konya";
+     if(track.Checked||save.Enabled)throw new Exception("change city");
+     towns.SelectedItem="Karatay";
+     if(!save.Enabled||candidate.key!="konya-karatay")throw new Exception("town");
+     using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save("test-location.png");}
+     f.DialogResult=DialogResult.OK;
+    }catch(Exception ex){failure=ex.ToString();f.DialogResult=DialogResult.Cancel;}
+   };
    if(f.ShowDialog(this)==DialogResult.OK&&candidate!=null){
     locate=track.Checked;unverified=false;nextFix=Now;SwitchPlace(candidate);SavePlace();}
+   if(failure!=null)throw new Exception(failure);
   }
   choosing=false;Tick();}
 
+ void Probe(){
+  simulation=false;
+  var results=new List<string>();
+  foreach(var k in new[]{"konya-karatay","istanbul-kadikoy"}){
+   SwitchPlace(places.Single(p=>p.key==k));
+   foreach(var i in new[]{0,1,3}){
+    try{string html=Get(links[i]);string raw=Extract(i,html);Apply(i,raw);results.Add(k+" feed "+i+" OK");}
+    catch(Exception ex){results.Add(k+" feed "+i+" unavailable "+ex.GetType().Name);}
+   }
+  }
+  File.WriteAllLines("probe.txt",results);}
  void Test(){
  if(places.Length!=973||places.Select(p=>p.city).Distinct().Count()!=81||places.Select(p=>p.key).Distinct().Count()!=973)throw new Exception("catalog");
  foreach(var p in places){
@@ -605,10 +633,12 @@ class Vakit:Form {
  if(seconds.Any(x=>x>0)||active!=-1)throw new Exception("last card");
  ClickPanel(55,123);if(active!=0||seconds[0]!=13)throw new Exception("individual restore");
  AllCards(true);Go();if(Location!=a2)throw new Exception("new target");
+ Choose();log.Add("Location dialog / simulated permission denial / manual city switch OK");
  log.Add("81 provinces, 973 locations, routing, isolation, accuracy OK");log.Add("lock / go / change / restore / all / individual OK");
  using(var bmp=new Bitmap(392,675))using(var g=Graphics.FromImage(bmp)){g.Clear(bg);PanelPaint(g);bmp.Save("Pusula-Ayarlar.png");}
  File.WriteAllLines("results.txt",log.Concat(new[]{"PASS"}));}
  [STAThread]static void Main(string[] args){
  SetProcessDPIAware();Application.EnableVisualStyles();ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+ if(args.Length>0&&args[0]=="probe"){new Vakit(true).Probe();return;}
  if(args.Length>0&&args[0]=="test"){try{new Vakit(true).Test();}catch(Exception ex){File.WriteAllText("results.txt",ex.ToString());}return;}
  bool fresh;using(var mutex=new System.Threading.Mutex(true,"PusulaKonya1",out fresh)){if(fresh)Application.Run(new Vakit(false));else MessageBox.Show("PUSULA zaten açık. Bildirim alanından eski sürümü kapatıp yeni sürümü yeniden aç.","PUSULA 1.4");}}}
