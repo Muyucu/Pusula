@@ -165,11 +165,11 @@ partial class Vakit {
    MessageBox.Show("Güncelleme tamamlanamadı. Dosya izinlerini ve Pusula.exe.previous yedeğini kontrol edin.","PUSULA");
   }
  }
- bool checkAutomatically=true,checking,installing;
+ bool checking,installing;
  Upgrade upgrade;
  NotifyIcon notice;
  string updateInfo="Henüz kontrol edilmedi";
- DateTime checkAt=DateTime.UtcNow.AddSeconds(8);
+
  void UpdatePage(){
   if(panel==null)Open(true);SetPage(4);
  }
@@ -179,40 +179,36 @@ partial class Vakit {
   Txt(g,"YÜKLÜ SÜRÜM",36,176,350,20,accent,11,true);
   Txt(g,"PUSULA  "+VersionTag(CurrentBuild),36,198,370,32,fg,21,true);
   Txt(g,updateInfo,36,232,375,21,muted,12);
-  if(apiPause>DateTime.UtcNow)Txt(g,(checkAutomatically?"Otomatik tekrar  ·  ":"Tekrar deneyebilirsin  ·  ")+apiPause.ToLocalTime().ToString("dd MMM HH:mm:ss",tr),36,253,375,19,accent,12,true);
-  ButtonAt(g,checking?"Kontrol ediliyor…":apiPause>DateTime.UtcNow?"Sınır doldu":"Şimdi kontrol et",36,276,170,38,checking||installing||apiPause>DateTime.UtcNow?null:(Action)(()=>CheckRelease(true)));
+  if(apiPause>DateTime.UtcNow)Txt(g,"Tekrar deneyebilirsin  ·  "+apiPause.ToLocalTime().ToString("dd MMM HH:mm:ss",tr),36,253,375,19,accent,12,true);
+  ButtonAt(g,checking?"Kontrol ediliyor…":apiPause>DateTime.UtcNow?"Sınır doldu":"Şimdi kontrol et",36,276,170,38,checking||installing||apiPause>DateTime.UtcNow?null:(Action)(()=>CheckRelease()));
   ButtonAt(g,installing?"İndiriliyor…":upgrade==null?"Güncelle":VersionTag(upgrade.build)+" yükle",214,276,198,38,upgrade==null||installing||checking?null:(Action)Install,upgrade!=null&&!checking&&!installing);
-  Row(g,345,"Otomatik kontrol","Açılışta ve ardından 12 saatte bir GitHub’a bak.",checkAutomatically,()=>{checkAutomatically=!checkAutomatically;if(checkAutomatically)checkAt=DateTime.UtcNow;});
-  Txt(g,"Güncelleme nasıl yapılır?",20,421,408,29,fg,16,true);
-  Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,460,408,24,muted,13);
-  Txt(g,"Dosya doğrulanır ve PUSULA yeniden başlar.",20,485,408,24,muted,13);
-  Txt(g,"Kartların, konumun ve görünüm ayarların korunur.",20,510,408,24,muted,13);
+  Txt(g,"Güncelleme nasıl yapılır?",20,365,408,29,fg,16,true);
+  Txt(g,"Sürüm sorgusu için Şimdi kontrol et’e bas.",20,406,408,24,muted,13);
+  Txt(g,"Yeni sürüm yalnızca Yükle’ye bastığında indirilir.",20,436,408,24,muted,13);
+  Txt(g,"Dosya doğrulanır ve PUSULA yeniden başlar.",20,466,408,24,muted,13);
+  Txt(g,"Kartların, konumun ve görünüm ayarların korunur.",20,496,408,24,muted,13);
   Txt(g,"T A S A R I M   /   P U S U L A",241,550,186,18,muted,10,false,true);
   using(var signature=new Font("Georgia",D(17),FontStyle.Italic,GraphicsUnit.Pixel))
    TextRenderer.DrawText(g,"Mücahit",signature,Box(241,566,186,26),fg,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding);
   ButtonAt(g,"GitHub’da sürümleri gör",20,555,211,35,()=>{try{Process.Start(Releases);}catch{}});
  }
- async void CheckRelease(bool manual){
+ async void CheckRelease(){
   if(testing||checking||installing)return;
-  if(apiPause>DateTime.UtcNow){checkAt=apiPause;DrawPanel();return;}
+  if(apiPause>DateTime.UtcNow){DrawPanel();return;}
   checking=true;updateInfo="GitHub kontrol ediliyor…";DrawPanel();
   try{
    var next=await Task.Run(()=>Latest());
    if(IsDisposed)return;
-   bool changed=next!=null&&(upgrade==null||upgrade.build!=next.build);upgrade=next;
-   checkAt=DateTime.UtcNow.AddHours(12);
+   upgrade=next;
    updateInfo=next==null?"Güncelsin  ·  "+Now.ToString("dd MMM HH:mm",tr):VersionTag(next.build)+" güncellemesi hazır";
-   if(changed&&!manual&&checkAutomatically&&notice!=null)
-    notice.ShowBalloonTip(8000,"PUSULA "+VersionTag(next.build),"Yeni sürüm hazır. Güncelleme panelini açmak için tıkla.",ToolTipIcon.Info);
   }catch(Exception failure){
-   checkAt=DateTime.UtcNow.AddHours(1);
    var web=failure as WebException;
    var response=web==null?null:web.Response as HttpWebResponse;
    if(response!=null){
     using(response){
      int status=(int)response.StatusCode;
      if(status==429||status==403&&(response.Headers["X-RateLimit-Remaining"]=="0"||response.Headers["Retry-After"]!=null)){
-      apiPause=checkAt=RetryTime(DateTime.UtcNow,response.Headers["Retry-After"],response.Headers["X-RateLimit-Remaining"],response.Headers["X-RateLimit-Reset"]);
+      apiPause=RetryTime(DateTime.UtcNow,response.Headers["Retry-After"],response.Headers["X-RateLimit-Remaining"],response.Headers["X-RateLimit-Reset"]);
       updateInfo="GitHub sorgu sınırına ulaşıldı.";
      }else updateInfo="GitHub yanıtı alınamadı (HTTP "+status+").";
     }
@@ -270,7 +266,7 @@ partial class Vakit {
   string prevDir=dir;dir=root+Path.DirectorySeparatorChar;
   try{
    File.WriteAllText(path,"old");File.WriteAllText(dir+"bolge.txt","konya-karatay");
-   checkAutomatically=false;PersistSettings();PersistSettings();
+   PersistSettings();PersistSettings();
    var settings=File.ReadAllText(dir+"ayar.ini");
    var local=dir+"fixture.exe";File.Copy(candidate,local);
    try{Swap(path,local,"bad",()=>true);throw new Exception("digest");}catch(InvalidDataException){}
@@ -278,8 +274,10 @@ partial class Vakit {
    if(File.ReadAllText(path)!="old")throw new Exception("restore");
    Swap(path,local,hash,()=>true);
    if(Digest(path)!=hash||File.ReadAllText(path+".previous")!="old"||File.ReadAllText(dir+"ayar.ini")!=settings||File.ReadAllText(dir+"bolge.txt")!="konya-karatay")throw new Exception("settings");
-   checkAutomatically=true;Restore(File.ReadAllLines(dir+"ayar.ini"));if(checkAutomatically)throw new Exception("preference");
-   checkAutomatically=true;Restore(Snapshot().Take(16).ToArray());
+   var legacy=File.ReadAllLines(dir+"ayar.ini");legacy[16]="True";Restore(legacy);
+   if(Snapshot()[16]!="False"||!Snapshot().Skip(17).SequenceEqual(legacy.Skip(17)))throw new Exception("manual updates only");
+   log.Add("Manual only, legacy automatic preference ignored, tray and dock preserved OK");
+   Restore(Snapshot().Take(16).ToArray());
    RenderPage(4,"test-update");
    log.Add("Version ordering, digest rejection, rollback, replacement, settings + location OK");
   }finally{dir=prevDir;foreach(string p in Directory.GetFiles(root))RemoveTemp(p);Directory.Delete(root);}
