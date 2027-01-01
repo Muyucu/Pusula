@@ -4,21 +4,27 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 
 **[Windows ZIP paketini indir](https://github.com/Muyucu/Pusula/releases/latest/download/Pusula-Windows.zip)** · [Sürüm notları](https://github.com/Muyucu/Pusula/releases/latest) · [Bizi değerlendir](https://github.com/Muyucu/Pusula/issues/new?template=degerlendirme.yml)
 
-| Günlük özet | Kart süreleri ve konum |
+| Günlük özet | Kartlar ve süreler |
 | --- | --- |
-| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.4.0/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.4.0/test-settings.png) |
+| ![PUSULA özet paneli](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-panel.png) | ![PUSULA ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-settings.png) |
+| ![Görünüm ve geçiş ayarları](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-appearance.png) | ![Davranış ve ekran konumu](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-options.png) |
 
 *Görseller otomatik testten alınmıştır. Fiyatlar ve hava durumu örnektir.*
 
-## Kurulum ve güncelleme
+## Kurulum
 
-1. Windows 11'de ZIP dosyasını indir. Eski sürüm açıksa bildirim alanındaki PUSULA simgesine sağ tıklayıp **Çıkış** seç.
-2. Arşivi kalıcı bir klasöre ayıkla ve **Pusula.exe** dosyasını aç. Uygulama dijital olarak imzalanmamıştır. Sürümdeki SHA256.txt, ayıklanan EXE dosyasının özetini içerir.
-3. Ayarları korumak için önceki sürümün kullandığı klasörü tercih et. EXE yolu değiştiyse **Windows açıldığında çalıştır** seçeneğini kapatıp yeniden aç.
+1. Pusula-Windows.zip dosyasını indirin.
+2. Eski sürüm açıksa Windows bildirim alanındaki Pusula simgesine sağ tıklayın ve Çıkış’ı seçin.
+3. ZIP dosyasına sağ tıklayıp Tümünü ayıkla’yı seçin.
+4. Ayıklanan klasörde Pusula.exe dosyasını çalıştırın.
+5. İlk açılışta otomatik konumu kullanın veya il ve ilçenizi seçip Uygula’ya tıklayın.
+
+
+Uygulama dijital olarak imzalanmamıştır. SHA256.txt dosyası Pusula.exe için doğrulama değerini içerir. Güncellemede klasörü değiştirirsen **Genel → Windows ile başlat** seçeneğini kapatıp yeniden aç.
 
 ## İl ve ilçe seçimi
 
-[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.4.0/test-location.png)
+[Konum penceresi örneği](https://github.com/Muyucu/Pusula/releases/download/v1.5.0/test-location.png)
 
 İlk açılışta **Windows ile konumumu bul** düğmesini kullan veya listeden il ve ilçeyi seçip **Uygula** düğmesine bas. Seçimi daha sonra panelde **Konum** düğmesinden ya da bildirim alanında **Konum seç** menüsünden değiştirebilirsin.
 
@@ -38,9 +44,13 @@ Türkiye’de 81 il için sıradaki namazı ve kalan süreyi, açık pencereleri
 | Burayı kaydet | Bir dönüş noktası seçer. Yeni bir yere taşıdıktan sonra **Noktayı değiştir** ile güncelle. |
 | Belirlenen yere git | Kayıtlı konuma döner ve kilit durumunu korur. |
 | Kutuyu geri getir | Tüm kartlar kapalıysa bildirim alanındaki simgeye sağ tıkla ve **Tümünü aç** seç. |
-| Animasyon ve tam ekran | Bildirim alanındaki menüden geçiş animasyonunu veya tam ekranda gizlemeyi değiştir. |
+| Kart değiştir | İmleci kutunun üzerine getir. Tekerleği aşağı çevirerek sonraki, yukarı çevirerek önceki karta geç. **Genel → Fare tekerleği** ile kapatabilirsin. |
+| Geçişi dene | **Görünüm** sekmesinde Yumuşak, Yatay, Dikey veya Küp seç. **Tekrar oynat** ile önizle. Düz seçeneği anında geçiş yapar. |
+| Süre çubuğu | Tek kart gösterilebiliyorsa veya namaz kartı öncelikle sabitlenmişse kendiliğinden gizlenir. **Görünüm** bölümünden tamamen kapatabilirsin. |
+| Renk ve opaklık | **Görünüm** bölümünde kutunun opaklığını %40–100 arasında ayarla. Panel okunabilir kalır. Zemin uyumu kutunun çevresinden renk örnekleri alır ve yazı rengini ayarlar. Ekran görüntüsü kaydedilmez. |
+| Tam ekranda gizle | **Genel** bölümünden açıp kapat. |
 
-Kart adları açma ve kapatma düğmesidir. Artı ve eksi ile kart başına 2–60 saniye seçebilirsin. Öncelik açıkken ezana son 10 dakika kala namaz kartı görünür kalır. Güneş doğuşu bu önceliği tetiklemez. Yağış olasılığı yüksekse veya pil azsa ilgili kartın süresi uzar.
+**Kartlar** bölümündeki anahtarlar her kartı ayrı ayrı açıp kapatır. Artı ve eksi ile kart başına 2–60 saniye seçebilirsin. Öncelik açıkken ezana son 10 dakika kala namaz kartı görünür kalır. Güneş doğuşu bu önceliği tetiklemez. Yağış olasılığı yüksekse veya pil azsa ilgili kartın süresi uzar.
 
 ## Veri kaynakları
 
