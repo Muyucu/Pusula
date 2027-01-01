@@ -1,0 +1,44 @@
+name: PUSULA değerlendirmesi
+description: Puan ver, bir sorun bildir veya geliştirme öner.
+title: "[PUSULA] "
+body:
+  - type: markdown
+    attributes:
+      value: "Yanıtınız herkese açık olacak. Kişisel bilgi, hesap bilgisi veya özel ekran görüntüsü paylaşmayın."
+  - type: dropdown
+    id: rating
+    attributes:
+      label: PUSULA deneyimin nasıl?
+      options:
+        - "5 / 5 — Çok iyi"
+        - "4 / 5 — İyi"
+        - "3 / 5 — Orta"
+        - "2 / 5 — Zayıf"
+        - "1 / 5 — Çok zayıf"
+        - "Puan vermeden devam et"
+    validations:
+      required: true
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Konu
+      options:
+        - Genel değerlendirme
+        - Hata bildirimi
+        - Yeni özellik
+        - Veri doğruluğu
+        - Ekran ve performans
+    validations:
+      required: true
+  - type: textarea
+    id: comment
+    attributes:
+      label: Görüşün
+      description: Hangi özellik işine yaradı? Neyi değiştirelim? Bir hata varsa nasıl tekrar edebileceğimizi anlat.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Uygulama sürümü
+      placeholder: "1.3.0"
